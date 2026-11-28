@@ -1,6 +1,6 @@
 # Progreso de la plataforma
 
-**Última actualización:** 28/11/2026 (base del servicio de IA)
+**Última actualización:** 27/11/2026 (CI y Sentry: F0 terminada)
 
 Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se han tomado por el camino. Se actualiza en cada PR que añada o cambie funcionalidad (CLAUDE.md §9).
 
@@ -10,8 +10,8 @@ Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se ha
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| **F0** Fundaciones | Monorepo, base de datos, entrada, alta de locales, panel, datos del local, mesas, equipo y base de IA; falta CI y Sentry | 🟡 En curso |
-| **F2** Carta QR | `MENU-*` y, al final, la página mínima del local (WEB-16) | ⏳ Pendiente |
+| **F0** Fundaciones | Monorepo, base de datos, entrada, alta de locales, panel, datos del local, mesas, equipo, base de IA, CI y Sentry | ✅ Hecha (faltan pasos de configuración, abajo) |
+| **F2** Carta QR | `MENU-*` y, al final, la página mínima del local (WEB-16) | ⏳ Siguiente |
 | **F3** Reservas | `RES-*`, empezando por RES-12 | ⏳ Pendiente |
 | **Antes del piloto** | Stripe, RGPD, superadmin completo, panel instalable | ⏳ Pendiente |
 | **F1** Webs | "Mi web" con visitas, plantilla, API pública | ⏳ Pendiente |
@@ -93,7 +93,7 @@ Orden de construcción cambiado el 26/11/2026: después de F0 van la carta y las
 - Migración `20261127000000_team` (`Membership.deletedAt`, `Invitation.revokedAt`).
 - **Por qué se mantiene (27/11, decisión de Manuel):** no era algo con lo que contara al principio, pero ya está hecho y probado. Sirve para que el personal entre con su propio email sin usar el correo ni la sesión del dueño (que da acceso a ajustes y plan), para quitar el acceso a quien deja el local y para saber quién hizo cada cosa. No es imprescindible: un bar pequeño donde el dueño lo lleva todo puede no usarlo nunca. Si sobra, se puede ocultar la pestaña "Equipo" hasta que un cliente lo pida.
 
-#### 11. Base del servicio de IA · AI-01 a AI-05 y AI-08 (28/11/2026, PR pendiente)
+#### 11. Base del servicio de IA · AI-01 a AI-05 y AI-08 (27/11/2026, PR pendiente)
 Pieza interna, sin pantallas para el local todavía. La usará primero la traducción de la carta (MENU-07, F2).
 - **`packages/ai`**: el único sitio con SDKs de proveedores (Vercel AI SDK 7 y `@ai-sdk/anthropic`). `runTask()` pide la salida estructurada y la valida con Zod; si no vale, la repite una vez (`AI_INVALID_OUTPUT`). Ante 429 o 5xx reintenta una vez y, si hay respaldo configurado, prueba el respaldo una vez. Tiempo máximo de 30 s por llamada.
 - **Modelo por nivel desde el entorno** (`AI_MODEL_FAST`, `_STANDARD`, `_ADVANCED`): Haiku 5.5, Sonnet 5.5 y Opus 5.5 por defecto. Sin `ANTHROPIC_API_KEY`, todo devuelve `AI_DISABLED` sin romper nada.
@@ -108,8 +108,16 @@ Pieza interna, sin pantallas para el local todavía. La usará primero la traduc
 - Migración `20261128000000_ai` (`AiSettings`, `AiUsage`, `AiJob`, con RLS).
 - **Falta para usarla con clientes:** cómo ve el local su consumo (AI-03, pregunta abierta), el panel completo del superadmin (AI-09) y revisar las condiciones de datos de Anthropic antes de activarla en producción (AI-07).
 
-### Pendiente en F0
-- **CI** en GitHub Actions (lint, tipos, tests y migraciones automáticas) y **Sentry**. ← siguiente
+#### 12. CI, migraciones automáticas y Sentry (27/11/2026, PR pendiente)
+- **CI** (`.github/workflows/ci.yml`): en cada PR y en cada push a `main`, instala, migra desde cero un PostgreSQL 17 desechable del propio job y pasa lint, tipos, tests (con el proveedor de IA simulado) y build. Sin secretos ni Neon: dos PRs no chocan y la rama `test` de Neon ya no hace falta en CI.
+- **Migraciones automáticas en producción**: el build de producción de Vercel ejecuta `scripts/migrate-production.mjs` antes de `next build`. Si una migración falla, falla el build y no se publica código que dependa de ella. En previews, local y CI no migra nada. Necesita `DATABASE_URL_UNPOOLED` (conexión directa) en producción. `VERCEL_ENV` entra en la caché de turbo para que un build de preview no se reutilice como de producción.
+- **Sentry** (`@sentry/nextjs`): errores del navegador (incluida la pantalla de error general, ahora en español), del servidor, de las Server Actions y del middleware, con el local activo como etiqueta `tenantId`. Avisa también cuando un envío del outbox falla del todo (PLT-08) y cuando un trabajo de IA falla por algo que no sea falta de presupuesto.
+- **Sin datos personales en Sentry**: sin usuario, cookies, cabeceras, cuerpos de las peticiones, valores de la query ni prompts de IA, y el token de las invitaciones se borra de las URLs. Sin trazas de rendimiento ni grabación de sesiones. Sin DSN no se envía nada (local y tests).
+
+### Falta configurar (Manuel)
+- **Sentry**: crear la cuenta y el proyecto, y poner en Vercel `SENTRY_DSN` y `NEXT_PUBLIC_SENTRY_DSN` (opcional: `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` para ver el código original en los errores).
+- **GitHub**: proteger `main` para que un PR no se pueda fusionar si la CI falla.
+- **Vercel**: comprobar que producción tiene `DATABASE_URL_UNPOOLED`, y que las previews no usan la base de producción cuando exista la rama `dev`/por PR de Neon.
 
 ---
 
@@ -149,8 +157,10 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 | 26/11 | Mesas en Ajustes → Mesas; no se borran, se desactivan | Un QR impreso no debe dar error nunca; la carta y las reservas comparten las mesas |
 | 27/11 | Equipo: nadie se cambia ni se quita a sí mismo; quitar el acceso es un borrado lógico | Evitar dejarse fuera por error; CLAUDE.md §11 |
 | 27/11 | Se mantiene Equipo (PLT-03) aunque no estaba previsto por Manuel | Ya probado; cuentas propias para el personal sin compartir el correo del dueño. Opcional para el local |
-| 28/11 | IA: 2 € al mes por local, solo Anthropic (sin respaldo configurado) y precios pasados a euros a 0,90 | Lo que proponía la spec; se revisa con el uso real (04-ia.md §8) |
-| 28/11 | El mes del presupuesto de IA se cuenta en hora de Madrid | "Se renueva el día 1" para el local, no a la 1:00 de la madrugada |
+| 27/11 | IA: 2 € al mes por local, solo Anthropic (sin respaldo configurado) y precios pasados a euros a 0,90 | Lo que proponía la spec; se revisa con el uso real (04-ia.md §8) |
+| 27/11 | El mes del presupuesto de IA se cuenta en hora de Madrid | "Se renueva el día 1" para el local, no a la 1:00 de la madrugada |
+| 27/11 | CI con PostgreSQL desechable; migraciones de producción en el build de Vercel | Sin secretos en CI; las migraciones van antes que el código que las necesita y nunca desde una preview |
+| 27/11 | Sentry solo errores y sin datos personales | RGPD: los errores sirven sin saber quién era el comensal o el dueño |
 
 ## Decisiones pendientes que afectan a lo construido
 - Módulos activos sin pago en el alta (PLT-01).
@@ -163,7 +173,7 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 ## Infraestructura y operación
 - **Vercel** (Hobby): proyecto de la plataforma con `app.cubierto.site`. Variables necesarias: base de datos, Better Auth, `PLATFORM_DOMAIN`, `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET`. Para la IA (opcional hasta F2): `ANTHROPIC_API_KEY` y `AI_GLOBAL_BUDGET_EUR`, solo en producción; las previews usan siempre el proveedor simulado.
 - **Neon:** rama `main` (producción) y `test` (tests). **Pendiente:** crear la rama `dev` para trabajar en local sin tocar producción.
-- **Migraciones:** en producción se aplican a mano con `pnpm db:migrate:deploy` contra la conexión directa de `main` hasta que haya CI.
+- **Migraciones:** desde el 27/11/2026 se aplican solas en el build de producción de Vercel (`apps/platform/scripts/migrate-production.mjs`). A mano solo si hace falta adelantarlas: `pnpm db:migrate:deploy` contra la conexión directa de `main`.
 - **Resend:** dominio `cubierto.site` verificado; la plataforma necesita su propia clave en Vercel.
 - **Turborepo:** el cliente de Prisma (`packages/db/src/generated`) está declarado como salida de `@cubierto/db#build` (`packages/db/turbo.json`). Sin eso, cuando turbo reutilizaba la caché no lo recuperaba y la compilación de Vercel fallaba con `Can't resolve './generated/prisma/enums.ts'` (26/11/2026).
 - **Pendiente:** cambiar `sslmode=require` por `sslmode=verify-full` en las cadenas de conexión antes de actualizar a `pg` 9 (hoy solo da un aviso).

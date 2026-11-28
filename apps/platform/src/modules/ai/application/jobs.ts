@@ -1,5 +1,6 @@
 import type { AiConfig, AiTask, MockCall } from "@cubierto/ai";
 import { getSystemDb, getTenantDb, Prisma, type AiJob, type AiJobStatus } from "@cubierto/db";
+import { reportProblem } from "@/observability/report";
 import { AI_JOB_LEASE_MS, decideAfterJobFailure } from "../domain/jobs";
 import { findAiTask } from "../tasks";
 import { runAiTask } from "./run-ai-task";
@@ -117,12 +118,14 @@ async function runClaimed(job: AiJob, deps: ProcessAiJobDeps): Promise<AiJobStat
   const task = findAiTask(job.taskId);
   if (!task) {
     await db.aiJob.update({ where: { id: job.id }, data: { status: "FAILED", error: "UNKNOWN_TASK", finishedAt: deps.now() } });
+    reportProblem(`IA: el trabajo ${job.taskId} no se puede ejecutar (UNKNOWN_TASK)`, { tenantId: job.tenantId, tags: { aiTask: job.taskId, aiError: "UNKNOWN_TASK" } });
     return "FAILED";
   }
   // La entrada ya no cumple el schema de la tarea (p. ej. cambió de versión): no se reintenta.
   const input = task.input.safeParse(job.input);
   if (!input.success) {
     await db.aiJob.update({ where: { id: job.id }, data: { status: "FAILED", error: "INVALID_INPUT", finishedAt: deps.now() } });
+    reportProblem(`IA: el trabajo ${job.taskId} no se puede ejecutar (INVALID_INPUT)`, { tenantId: job.tenantId, tags: { aiTask: job.taskId, aiError: "INVALID_INPUT" } });
     return "FAILED";
   }
   const result = await runAiTask(job.tenantId, task, input.data, { jobId: job.id, now: deps.now, config: deps.config, mock: deps.mock });
@@ -137,6 +140,13 @@ async function runClaimed(job: AiJob, deps: ProcessAiJobDeps): Promise<AiJobStat
   const decision = decideAfterJobFailure(result.code, job.attempts, now);
   if (decision.status === "FAILED") {
     await db.aiJob.update({ where: { id: job.id }, data: { status: "FAILED", error: result.code, finishedAt: now } });
+    // Sin presupuesto o con la IA apagada es lo esperado; lo demás alguien lo tiene que mirar.
+    if (result.code !== "AI_BUDGET_EXCEEDED" && result.code !== "AI_DISABLED") {
+      reportProblem(`IA: el trabajo ${job.taskId} ha fallado (${result.code}) tras ${job.attempts} intentos`, {
+        tenantId: job.tenantId,
+        tags: { aiTask: job.taskId, aiError: result.code },
+      });
+    }
     return "FAILED";
   }
   await db.aiJob.update({ where: { id: job.id }, data: { status: "PENDING", error: result.code, nextAttemptAt: decision.nextAttemptAt } });

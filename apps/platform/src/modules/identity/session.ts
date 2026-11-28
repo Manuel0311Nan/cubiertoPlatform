@@ -5,6 +5,7 @@ import { resolveActiveTenant, type UserMembership } from "./application/active-t
 import { getSessionFromHeaders } from "./application/sign-in";
 import { isSuperadmin } from "./application/superadmin";
 import { SIGN_IN_PATH } from "./infra/auth";
+import { tagTenant } from "@/observability/report";
 
 export const CHOOSE_TENANT_PATH = "/panel/elegir-local";
 export const ADMIN_PATH = "/admin";
@@ -50,6 +51,8 @@ export const requireTenant = cache(async (): Promise<TenantSession> => {
   const active = await resolveActiveTenant(session.user.id, session.session.id);
   const superadmin = await currentUserIsSuperadmin(session.user.id);
   if (active.kind === "active") {
+    // Los errores de esta petición llevan el local en Sentry (00-plataforma §9).
+    tagTenant(active.membership.tenantId);
     return {
       user: { id: session.user.id, email: session.user.email, name: session.user.name || null },
       sessionId: session.session.id,
