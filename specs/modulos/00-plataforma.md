@@ -359,7 +359,7 @@ Como encargado quiero tener el panel en la pantalla de inicio de la tablet de sa
 ## 10. Preguntas abiertas
 
 - [x] ~~Nombre comercial y `PLATFORM_DOMAIN`~~ Decidido el 16/11/2026: Cubierto, `cubierto.site` (pendiente la comprobación de marca en OEPM/EUIPO).
-- [ ] Dirección pública de carta y reservas: `app.<PLATFORM_DOMAIN>/c|r/<slug>` (provisional) o `<slug>.<PLATFORM_DOMAIN>/carta|reservar`. Cerrar antes de F2.
+- [x] ~~Dirección pública de carta y reservas~~ Decidido el 28/11/2026: `app.<PLATFORM_DOMAIN>/c/<slug>` y `app.<PLATFORM_DOMAIN>/r/<slug>`. `<slug>.<PLATFORM_DOMAIN>` queda para la página mínima del local o la redirección a su web (WEB-16).
 - [ ] Textos legales: condiciones del servicio, encargo de tratamiento, política de privacidad de la plataforma.
 - [ ] ¿Periodo de prueba gratuito? ¿De cuántos días y para qué módulos?
 - [ ] ¿Precio anual con descuento desde el MVP o más adelante?

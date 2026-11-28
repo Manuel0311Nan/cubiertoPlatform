@@ -23,6 +23,10 @@ export const TENANT_SCOPED_MODELS = [
   "AiSettings",
   "AiUsage",
   "AiJob",
+  "Menu",
+  "MenuSection",
+  "MenuItem",
+  "MenuSettings",
 ] as const satisfies readonly Prisma.ModelName[];
 
 export type TenantScopedModel = (typeof TENANT_SCOPED_MODELS)[number];

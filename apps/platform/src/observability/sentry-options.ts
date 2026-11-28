@@ -25,6 +25,5 @@ export function sentryOptions(dsn: string | undefined): SentryOptions {
       genAI: { inputs: false, outputs: false },
     },
     beforeSend: scrubEvent,
-    beforeSendTransaction: scrubEvent,
   };
 }

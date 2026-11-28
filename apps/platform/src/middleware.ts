@@ -63,6 +63,7 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Todo salvo los estáticos que genera Next.
-  matcher: ["/((?!_next/static|_next/image).*)"],
+  // Fuera: los archivos de Next y los iconos y logos, que se sirven igual en cualquier dominio
+  // (app, la página mínima del local y la raíz): favicon, icon.svg, apple-icon y /brand.
+  matcher: ["/((?!_next/static|_next/image|favicon\\.ico|icon\\.svg|apple-icon\\.png|brand/).*)"],
 };

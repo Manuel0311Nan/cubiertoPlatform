@@ -132,6 +132,9 @@ Lista de partida; se completa en cada PR que añada una.
 | 27/11/2026 | Base del servicio de IA: 2 € al mes por local, solo Anthropic en el MVP, precios en euros a 0,90 $/€ y mes contado en hora de Madrid | `modulos/04-ia.md` §8 |
 | 27/11/2026 | CI con un PostgreSQL desechable en GitHub Actions; las migraciones de producción las aplica el build de producción de Vercel, nunca una preview | `progreso.md` F0 bloque 12 |
 | 27/11/2026 | Sentry solo con errores: sin trazas, sin grabación de sesiones y sin datos personales (ni usuario, cookies, cabeceras, cuerpos, query ni prompts de IA); tokens de enlaces quitados de las URLs | `modulos/00-plataforma.md` §9 |
+| 28/11/2026 | Dirección pública de la carta: `app.cubierto.site/c/<slug>` (y `/r/<slug>` para reservas) | `modulos/00-plataforma.md` §10 |
+| 28/11/2026 | Un plato puede tener hasta 4 precios con etiqueta (copa / botella, ración / media) | `modulos/02-carta-qr.md` §5 |
+| 28/11/2026 | Se descarta ocultar los precios de la carta (MENU-09): la normativa los exige visibles | `modulos/02-carta-qr.md` MENU-09 |
 
 ## 8. Decisiones pendientes
 
