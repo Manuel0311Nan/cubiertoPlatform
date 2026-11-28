@@ -1,4 +1,4 @@
-import { getTenantDb } from "@cubierto/db";
+import { getSystemDb, getTenantDb } from "@cubierto/db";
 import { usableModules, type ModuleKeyValue } from "../domain/modules";
 
 export interface TenantPanelData {
@@ -14,4 +14,10 @@ export async function getTenantPanelData(tenantId: string): Promise<TenantPanelD
     db.venue.findFirst({ orderBy: { createdAt: "asc" }, select: { name: true, addressLine: true, city: true, timezone: true } }),
   ]);
   return { modules: usableModules(modules), venue };
+}
+
+/** Slug del local (tabla de plataforma, systemDb), p. ej. para enlazar su carta pública desde el panel. */
+export async function getTenantSlug(tenantId: string): Promise<string | null> {
+  const tenant = await getSystemDb().tenant.findUnique({ where: { id: tenantId }, select: { slug: true } });
+  return tenant?.slug ?? null;
 }

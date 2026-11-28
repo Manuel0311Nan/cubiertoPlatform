@@ -36,3 +36,10 @@ export function isAvailableAt(availability: Availability, now: Date, timeZone: s
   const { day, time: current } = localDayAndTime(now, timeZone);
   return availability.some((w) => w.days.includes(day) && w.from <= current && current < w.to);
 }
+
+/** MENU-06: las cartas disponibles ahora, primero y en su orden; el resto, aparte (se muestran plegadas). */
+export function splitByAvailability<T extends { availability: Availability }>(menus: readonly T[], now: Date, timeZone: string): { now: T[]; later: T[] } {
+  const result = { now: [] as T[], later: [] as T[] };
+  for (const menu of menus) (isAvailableAt(menu.availability, now, timeZone) ? result.now : result.later).push(menu);
+  return result;
+}

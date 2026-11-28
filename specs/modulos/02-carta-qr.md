@@ -1,6 +1,6 @@
 # 02 · Carta digital y QR (`MENU`)
 
-**Estado:** v0.3 · **Fase:** F2 (en curso: editor hecho el 28/11/2026) · **Depende de:** `00-plataforma.md`
+**Estado:** v0.3 · **Fase:** F2 (en curso: editor y página pública hechos el 28/11/2026) · **Depende de:** `00-plataforma.md`
 
 ## 1. Objetivo
 
@@ -165,6 +165,18 @@ MENU-02, MENU-03, MENU-05 (en el editor) y MENU-06 (en el editor), en `/panel/ca
 - **Borrar** es lógico en cartas, secciones (con sus platos) y platos. Una carta borrada deja de estar publicada.
 - **Horario de una carta**: hasta 3 franjas con días y horas en la hora del local; sin franjas, siempre disponible. Una franja no pasa de medianoche.
 - **Alérgenos**: sin ninguno marcado, el editor pide confirmar "Este plato no contiene ninguno de los 14 alérgenos". Las trazas no repiten lo que ya lleva el plato.
+
+### Implementado: página pública (28/11/2026)
+
+MENU-01, MENU-05 y MENU-06 en `app.<PLATFORM_DOMAIN>/c/<slug>` (vistas M3, M4 y D2). Lo que concreta o queda pendiente:
+
+- **Datos en caché** con `unstable_cache` y la etiqueta `tenant:<id>:menu` (se invalida al guardar en el panel); el local del slug, 5 minutos. La página se pinta en cada visita porque depende de la hora (MENU-06) y de la mesa del QR. Sin cookies ni sesión.
+- **Filtros como formulario GET** (`?sin=GLUTEN&sin=MILK&q=…`): sin JavaScript se aplican con "Aplicar" y el servidor pinta la carta filtrada; con JavaScript se aplican al momento y la dirección se actualiza, así que un enlace compartido conserva los filtros. A la vista "Sin gluten" y "Sin leche"; el resto en "Más alérgenos".
+- **Cartas fuera de horario** plegadas en "Otras cartas" con un `<details>` ("Menú del día · disponible de lunes a viernes, de 13:00 a 16:00"), que también encuentra la búsqueda del navegador.
+- **Menú del día** como tarjeta con su precio; un plato con precio dentro de un menú se muestra como suplemento ("+3,00 €").
+- **Mesa**: un token válido y activo muestra "Mesa 7"; cualquier otro, la carta sin mesa.
+- **Imagen al compartir el enlace** (1200 × 630) con el nombre del local. La carta se puede indexar en buscadores; el panel no.
+- **Pendiente**: el selector de idioma (MENU-07), el enlace a reservas (llega con la página de reservas en F3), los colores y el logo de cada local (sin decidir, `diseno/README.md` §2; de momento un tema cálido común) y la vista previa de una carta sin publicar.
 
 ## 7. Fase 2 (no construir en el MVP)
 

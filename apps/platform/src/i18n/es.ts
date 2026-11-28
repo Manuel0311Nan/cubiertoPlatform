@@ -1,3 +1,5 @@
+import { carta } from "./es-carta";
+
 /**
  * Textos de la interfaz en español de España (CLAUDE.md §7). Tuteo, frases cortas, sin mayúsculas
  * en etiquetas y botones que dicen lo que pasa (specs/diseno/README.md §3).
@@ -334,23 +336,8 @@ export const es = {
   },
   menu: {
     metaTitle: "Carta · Cubierto",
-    allergens: {
-      GLUTEN: "Gluten",
-      CRUSTACEANS: "Crustáceos",
-      EGGS: "Huevo",
-      FISH: "Pescado",
-      PEANUTS: "Cacahuetes",
-      SOY: "Soja",
-      MILK: "Leche",
-      TREE_NUTS: "Frutos de cáscara",
-      CELERY: "Apio",
-      MUSTARD: "Mostaza",
-      SESAME: "Sésamo",
-      SULPHITES: "Sulfitos",
-      LUPIN: "Altramuces",
-      MOLLUSCS: "Moluscos",
-    },
-    tags: { VEGETARIAN: "Vegetariano", VEGAN: "Vegano", SPICY: "Picante", HOUSE_SPECIAL: "De la casa", NEW: "Nuevo" },
+    allergens: carta.allergens,
+    tags: carta.tags,
     types: {
       A_LA_CARTE: { name: "Carta", hint: "Platos con su precio." },
       SET_MENU: { name: "Menú del día", hint: "Un precio cerrado y secciones para elegir (primeros, segundos…)." },
@@ -361,6 +348,8 @@ export const es = {
     },
     editor: {
       intro: "Los cambios se ven al momento en la carta del QR.",
+      viewAsCustomer: "Ver como cliente",
+      opensInNewTab: "(se abre en otra pestaña)",
       menusLabel: "Tus cartas",
       newMenu: "Nueva carta",
       staffBody: "La carta la prepara la persona responsable del local. Desde aquí podrás marcar platos agotados durante el servicio muy pronto.",
@@ -505,6 +494,7 @@ export const es = {
       removeConfirm: "Sí, quitarlo",
     },
   },
+  publicMenu: carta.publicMenu,
   globalError: {
     title: "Algo ha fallado",
     body: "Ha habido un error inesperado. Ya nos ha llegado el aviso. Prueba otra vez y, si sigue pasando, escríbenos a hola@cubierto.site.",

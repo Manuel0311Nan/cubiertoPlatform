@@ -22,6 +22,8 @@ import { ItemForm } from "@/modules/menu/ui/item-form";
 import { MenuForm } from "@/modules/menu/ui/menu-form";
 import { MenuTabs } from "@/modules/menu/ui/menu-tabs";
 import { SectionForm } from "@/modules/menu/ui/section-form";
+import { publicMenuPath } from "@/modules/menu/domain/public";
+import { getTenantSlug } from "@/modules/tenancy/application/panel-data";
 import { requirePanel } from "@/modules/tenancy/panel";
 import { Alert } from "@/ui/forms/field-error";
 import { SubmitButton } from "@/ui/forms/submit-button";
@@ -244,7 +246,7 @@ export default async function MenuEditorPage({ params, searchParams }: { params:
   const tenantId = panel.membership.tenantId;
   const [{ menuId }, query] = await Promise.all([params, searchParams]);
   // El id de la dirección solo elige una carta: getTenantDb no deja ver las de otro local.
-  const [menus, menu] = await Promise.all([listMenus(tenantId), getMenuEditor(tenantId, menuId)]);
+  const [menus, menu, slug] = await Promise.all([listMenus(tenantId), getMenuEditor(tenantId, menuId), getTenantSlug(tenantId)]);
   if (!menu) notFound();
 
   const index = menus.findIndex((m) => m.id === menu.id);
@@ -253,7 +255,15 @@ export default async function MenuEditorPage({ params, searchParams }: { params:
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionHeading section="menu" />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <SectionHeading section="menu" />
+        {slug ? (
+          <a href={publicMenuPath(slug)} target="_blank" rel="noopener" className="btn">
+            {t.viewAsCustomer}
+            <span className="sr-only"> {t.opensInNewTab}</span>
+          </a>
+        ) : null}
+      </div>
       <MenuTabs menus={menus} currentId={menu.id} />
       {notice ? <Notice>{notice}</Notice> : null}
       {query.error ? <Alert>{t.notFound}</Alert> : null}
