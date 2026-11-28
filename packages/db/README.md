@@ -21,7 +21,7 @@ En la misma migración: columna `tenantId` con índice que empiece por ella, `GR
 ```bash
 pnpm db:generate         # cliente en src/generated (también lo hacen typecheck y test)
 pnpm db:migrate:dev      # nueva migración en local (rama dev de Neon)
-pnpm db:migrate:deploy   # aplicar migraciones (CI)
+pnpm db:migrate:deploy   # aplicar migraciones (en producción lo hace el build de Vercel)
 pnpm db:migrate:test     # aplicar migraciones a TEST_DATABASE_URL (antes de pnpm test)
 pnpm db:seed             # 2 locales de demo + superadmin
 ```

@@ -91,7 +91,7 @@ actions.ts     # Server Actions públicas del módulo (finas: validan y llaman a
 pnpm install
 pnpm dev                       # app en http://localhost:3000
 pnpm db:migrate:dev            # prisma migrate dev
-pnpm db:migrate:deploy         # solo en CI
+pnpm db:migrate:deploy         # lo hace el build de producción de Vercel (scripts/migrate-production.mjs)
 pnpm db:migrate:test           # migra TEST_DATABASE_URL (rama `test` de Neon) antes de pnpm test
 pnpm db:seed                   # datos de demo: 2 tenants, 1 superadmin
 pnpm lint && pnpm typecheck

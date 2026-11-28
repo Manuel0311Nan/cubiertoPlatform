@@ -122,7 +122,7 @@ cubierto/
 │   ├── brand/                 # logo SVG, colores y tipografía compartidos por landing y plataforma
 │   ├── ui/                    # componentes shadcn de la plataforma
 │   └── config/                # eslint, tsconfig, preset de Tailwind
-└── .github/workflows/ci.yml   # lint, typecheck, test, build; migraciones en rama de Neon
+└── .github/workflows/ci.yml   # lint, typecheck, test y build con un PostgreSQL desechable; las migraciones de producción las aplica el build de Vercel
 ```
 
 La estructura interna de `apps/platform` (rutas y bounded contexts) está en `CLAUDE.md` §4.

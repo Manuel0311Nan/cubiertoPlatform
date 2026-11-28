@@ -352,7 +352,7 @@ Como encargado quiero tener el panel en la pantalla de inicio de la tablet de sa
 | Aislamiento | Ninguna consulta de datos de cliente sin `tenantId`; RLS activo; test de aislamiento por repositorio |
 | Seguridad | Cookies `HttpOnly`/`Secure`/`SameSite=Lax`; CSRF cubierto por Server Actions; rate limit en endpoints públicos (por IP y por tenant) |
 | Copias | Historial de Neon (7 días en Launch, 30 en Scale) + volcado diario a R2; prueba de restauración mensual |
-| Observabilidad | Sentry con `tenantId` como tag; logs estructurados; monitor externo de disponibilidad con alerta al móvil |
+| Observabilidad | Sentry con `tenantId` como tag; logs estructurados; monitor externo de disponibilidad con alerta al móvil. **Sentry integrado el 27/11/2026:** errores del navegador, del servidor y del middleware, con el local activo como etiqueta; avisos de envíos del outbox que fallan del todo (PLT-08) y de trabajos de IA fallidos. Sin datos personales (ni usuario, cookies, cabeceras, cuerpos, query ni prompts) y sin el token de las invitaciones en las URLs. El monitor externo queda para F5 |
 | Accesibilidad | WCAG 2.1 AA en páginas públicas |
 | Idioma | UI en español; estructura i18n lista para inglés |
 

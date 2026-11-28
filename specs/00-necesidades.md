@@ -48,13 +48,13 @@ Antes de contratar, comprobar el precio vigente de cada plan.
 | Servicio | Para qué | Plan | Fase | Estado |
 |---|---|---|---|---|
 | Dominio `cubierto.site` | Web comercial, panel, webs de locales | — | Ya | En uso en la web comercial. Confirmar titularidad y renovación automática |
-| GitHub | Repositorio `cubierto` y CI | — | F0 | Pendiente |
+| GitHub | Repositorio `cubierto` y CI | — | F0 | CI en `.github/workflows/ci.yml` (27/11/2026) |
 | Vercel | Web comercial hasta la mudanza al VPS; la plataforma, según `anexos/plan-vps-hostinger.md` §7 | Pro | Ya | Decidido pasar a Pro el 19/11/2026 (Hobby no admite uso comercial). El proyecto de la plataforma sigue en Hobby hasta tenerla completa (22/11/2026). Ningún envío depende de un cron frecuente, ver `modulos/00-plataforma.md` PLT-08 |
 | Neon | Base de datos PostgreSQL en Fráncfort, ramas por PR | Launch; Scale al tener clientes (SLA) | F0 | Hoy en plan gratuito. Subir a Launch antes del piloto |
 | Resend | Emails: entrada al panel, invitaciones, reservas | El que cubra el volumen | F0 | Pendiente. Verificar `cubierto.site` (SPF, DKIM) |
 | Stripe | Cuotas por módulo y pack, altas (web y pack, 499 € IVA incluido cada una), facturas | Sin cuota; comisión por cobro y por Billing | F0 (modo prueba) | Pendiente. Catálogo con `pnpm stripe:seed` (BILL-01) |
 | Programa de facturación Veri\*factu | Registrar las facturas (BILL-13) | — | Antes del 1/7/2027 | Por decidir con el gestor |
-| Sentry | Errores con `tenantId` | Gratuito al empezar | F0 | Pendiente |
+| Sentry | Errores con `tenantId` | Gratuito al empezar | F0 | Integrado (27/11/2026); falta crear la cuenta y poner el DSN en Vercel |
 | Anthropic (API) | IA: traducción de la carta y tareas futuras | Pago por uso, con presupuesto | F2 (en F0, simulador) | Pendiente |
 | Almacén de imágenes | Fotos de carta y web | Vercel Blob o Cloudflare R2 | F1 | Por decidir |
 | Umami | Analítica sin cookies de las webs de locales y del informe mensual de visitas (`modulos/01-webs.md`); también la web comercial | Cloud gratuito para la web comercial; para los locales, **autoalojado en el VPS** (sin límite de webs, API para el alta automática) o Cloud Pro | Ya (web comercial) · F1 (locales) | Plan gratuito de Umami Cloud abierto, región de la UE. Decidir dónde van las webs de los locales antes de F1 |
@@ -81,7 +81,7 @@ Lista de partida; se completa en cada PR que añada una.
 | `DEPLOY_HOOK_ENCRYPTION_KEY` | Cifrar los Deploy Hooks de las webs guardados en la base de datos (WEB-14) | F1 |
 | `CRON_SECRET` | Proteger `/api/cron/*` | F0 |
 | `N8N_WEBHOOK_URL` | Avisos y automatizaciones | F0 |
-| `SENTRY_DSN` | Errores | F0 |
+| `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` (el mismo valor); `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` para subir mapas de código | Errores | F0 |
 | `ANTHROPIC_API_KEY`, `AI_MODEL_FAST`, `AI_MODEL_STANDARD`, `AI_MODEL_ADVANCED`, `AI_GLOBAL_BUDGET_EUR` | Servicio de IA (`modulos/04-ia.md`) | F0 (con `mock`) |
 | Credenciales del almacén de imágenes | Subida de fotos | F1 |
 | Credenciales de Umami | Alta automática de webs | F1 |
@@ -129,7 +129,9 @@ Lista de partida; se completa en cada PR que añada una.
 | 26/11/2026 | Datos, horario y cierres del local (PLT-04) en Ajustes → El local, solo para `OWNER`. Los cierres son días enteros del local (`ClosedDate`); en F3 se añade el cierre de un solo turno | `modulos/00-plataforma.md` PLT-04 |
 | 26/11/2026 | Mesas (PLT-05) en Ajustes → Mesas, solo para `OWNER`; no se borran, se desactivan; regenerar el QR pide confirmación | `modulos/00-plataforma.md` PLT-05 |
 | 27/11/2026 | Equipo (PLT-03) en Ajustes → Equipo: dos papeles, nadie se cambia ni se quita a sí mismo, quitar el acceso y cancelar invitaciones sin borrar filas | `modulos/00-plataforma.md` PLT-03 |
-| 28/11/2026 | Base del servicio de IA: 2 € al mes por local, solo Anthropic en el MVP, precios en euros a 0,90 $/€ y mes contado en hora de Madrid | `modulos/04-ia.md` §8 |
+| 27/11/2026 | Base del servicio de IA: 2 € al mes por local, solo Anthropic en el MVP, precios en euros a 0,90 $/€ y mes contado en hora de Madrid | `modulos/04-ia.md` §8 |
+| 27/11/2026 | CI con un PostgreSQL desechable en GitHub Actions; las migraciones de producción las aplica el build de producción de Vercel, nunca una preview | `progreso.md` F0 bloque 12 |
+| 27/11/2026 | Sentry solo con errores: sin trazas, sin grabación de sesiones y sin datos personales (ni usuario, cookies, cabeceras, cuerpos, query ni prompts de IA); tokens de enlaces quitados de las URLs | `modulos/00-plataforma.md` §9 |
 
 ## 8. Decisiones pendientes
 

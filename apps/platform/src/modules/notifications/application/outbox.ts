@@ -1,4 +1,5 @@
 import { getSystemDb, Prisma, type OutboxEvent } from "@cubierto/db";
+import { reportProblem } from "@/observability/report";
 import type { EmailSender } from "../domain/email";
 import { CLAIM_LEASE_MS, decideAfterFailure } from "../domain/retry";
 import { getEmailSender } from "../infra/email-sender";
@@ -60,8 +61,12 @@ async function dispatchClaimed(event: OutboxEvent, deps: OutboxDeps): Promise<"S
         where: { id: event.id },
         data: { status: "FAILED", attempts, lastError, payload: redactedPayload(event, deps) },
       });
-      // PLT-08: alerta al superadmin. Hasta tener Sentry (F0), queda en los logs.
-      console.error(`[outbox] Evento ${event.id} (${event.type}) FAILED tras ${attempts} intentos: ${lastError}`);
+      // PLT-08: alerta al superadmin por Sentry, con el local y el tipo de evento.
+      reportProblem(`Outbox: el evento ${event.type} no se ha podido enviar tras ${attempts} intentos`, {
+        tenantId: event.tenantId,
+        tags: { outboxEvent: event.type, outboxEventId: event.id },
+      });
+      console.error(`[outbox] Evento ${event.id}: ${lastError}`);
       return "FAILED";
     }
     await db.outboxEvent.update({

@@ -1,0 +1,76 @@
+# CI (CLAUDE.md §9): lint, tipos, tests y build en cada PR y en main.
+# Los tests usan un PostgreSQL desechable del propio job, migrado desde cero en cada ejecución:
+# sin secretos, sin tocar Neon y sin que dos PRs choquen en la misma base.
+# Las migraciones de producción no van aquí: las aplica el build de producción de Vercel
+# (apps/platform/scripts/migrate-production.mjs).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, tipos, tests y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        # La misma versión mayor que Neon.
+        image: postgres:17
+        env:
+          POSTGRES_USER: cubierto
+          POSTGRES_PASSWORD: cubierto
+          POSTGRES_DB: cubierto_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cubierto -d cubierto_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://cubierto:cubierto@localhost:5432/cubierto_test
+      # AI-08: nunca un proveedor de IA real en CI.
+      AI_PROVIDER: mock
+      TURBO_TELEMETRY_DISABLED: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      # Versión de pnpm: `packageManager` de package.json. Node: .nvmrc.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Migraciones en la base de tests
+        run: pnpm db:migrate:test
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Tipos
+        run: pnpm typecheck
+
+      - name: Tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+        env:
+          BETTER_AUTH_SECRET: ci-only-secret-0123456789abcdef0123456789
+          BETTER_AUTH_URL: http://app.localhost:3000
+          PLATFORM_DOMAIN: localhost

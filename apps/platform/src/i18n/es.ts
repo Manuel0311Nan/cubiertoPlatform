@@ -332,6 +332,12 @@ export const es = {
     title: "Aquí no hay nada",
     body: "Esta dirección no existe o ya no está disponible. Revisa que esté bien escrita.",
   },
+  globalError: {
+    title: "Algo ha fallado",
+    body: "Ha habido un error inesperado. Ya nos ha llegado el aviso. Prueba otra vez y, si sigue pasando, escríbenos a hola@cubierto.site.",
+    reference: (digest: string) => `Referencia del error: ${digest}`,
+    retry: "Volver a intentarlo",
+  },
   email: {
     magicLink: {
       subject: "Tu enlace para entrar en Cubierto",
