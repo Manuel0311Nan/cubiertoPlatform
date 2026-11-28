@@ -1,4 +1,7 @@
 import { z } from "zod";
+import type { PriceOption } from "./price-format";
+
+export { formatPrice, type PriceOption } from "./price-format";
 
 /**
  * MENU-03: precios escritos como en España ("12,5", "12,50", "12.50", "1.250,00") y guardados
@@ -28,22 +31,9 @@ export function parsePriceCents(input: string): number | null {
   return Number.isSafeInteger(cents) && cents <= MAX_PRICE_CENTS ? cents : null;
 }
 
-const formatter = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-/** 1250 → "12,50 €" (MENU-01). */
-export function formatPrice(cents: number): string {
-  return formatter.format(cents / 100);
-}
-
 /** 1250 → "12,50": lo que se pone en el campo al editar. */
 export function priceInputValue(cents: number): string {
   return (cents / 100).toFixed(2).replace(".", ",");
-}
-
-/** Un precio con su etiqueta opcional ("Copa", "Media ración"). */
-export interface PriceOption {
-  label: string | null;
-  priceCents: number;
 }
 
 export const MAX_PRICES = 4;

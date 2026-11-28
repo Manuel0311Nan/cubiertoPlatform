@@ -1,6 +1,6 @@
 # Progreso de la plataforma
 
-**Última actualización:** 28/11/2026 (F2: editor de la carta)
+**Última actualización:** 28/11/2026 (F2: carta pública)
 
 Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se han tomado por el camino. Se actualiza en cada PR que añada o cambie funcionalidad (CLAUDE.md §9).
 
@@ -11,7 +11,7 @@ Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se ha
 | Fase | Contenido | Estado |
 |---|---|---|
 | **F0** Fundaciones | Monorepo, base de datos, entrada, alta de locales, panel, datos del local, mesas, equipo, base de IA, CI y Sentry | ✅ Hecha (faltan pasos de configuración, abajo) |
-| **F2** Carta QR | `MENU-*` y, al final, la página mínima del local (WEB-16) | 🟡 En curso: editor hecho |
+| **F2** Carta QR | `MENU-*` y, al final, la página mínima del local (WEB-16) | 🟡 En curso: editor y carta pública hechos |
 | **F3** Reservas | `RES-*`, empezando por RES-12 | ⏳ Pendiente |
 | **Antes del piloto** | Stripe, RGPD, superadmin completo, panel instalable | ⏳ Pendiente |
 | **F1** Webs | "Mi web" con visitas, plantilla, API pública | ⏳ Pendiente |
@@ -138,13 +138,23 @@ Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
 - Migración `20261128100000_menu` (`Menu`, `MenuSection`, `MenuItem`, `MenuSettings`, con RLS).
 - De paso: el SDK de Sentry del navegador se descarga aparte y solo si hay DSN (la primera carga baja de ~180 a ~145 kB en el panel).
 
+#### 2. Carta pública · MENU-01, MENU-05, MENU-06 (28/11/2026, PR pendiente)
+- **`app.cubierto.site/c/<local>`** (vistas M3, M4 y D2): lo que se abre con el QR, sin sesión ni cookies. Solo cartas publicadas, de locales activos y con el módulo de carta; si no, la 404 de siempre.
+- **Navegación por secciones** fija arriba en el móvil y a la izquierda en el ordenador; platos a dos columnas en pantallas anchas.
+- **Buscador** (sin tildes ni mayúsculas) y **filtro "Sin…"** de los 14 alérgenos: oculta los platos que los llevan o pueden llevar trazas y dice cuántos ha ocultado. Funciona también sin JavaScript (formulario GET) y la dirección guarda los filtros.
+- **Cada plato**: precio o precios con etiqueta, nota de precio, "Agotado hoy" tachado (no se oculta), descripción, alérgenos con su nombre, trazas y etiquetas. Pie con el aviso de alérgenos, el texto propio del local e "IVA incluido".
+- **Horario (MENU-06)**: lo disponible ahora, arriba; el resto, plegado en "Otras cartas" con su horario. El menú del día sale como tarjeta con su precio y los suplementos.
+- **Mesa del QR**: "Mesa 7" si el token es de una mesa activa del local; cualquier otro token, carta sin mesa y sin error.
+- **Rápida**: la carta se guarda en caché hasta que el panel la cambia (`tenant:<id>:menu`).
+- **Imagen al compartir** el enlace (WhatsApp, redes), con el nombre del local. La carta se puede indexar en buscadores.
+- En el editor, botón **"Ver como cliente"**.
+
 ### Siguiente en F2
-1. Página pública `/c/<local>` con buscador, filtro de alérgenos y horario de cada carta (MENU-01, MENU-05, MENU-06). ← siguiente
-2. Agotados en servicio para el personal (MENU-04).
-3. Códigos QR y carta en papel (MENU-08, MENU-10).
-4. Fotos de los platos.
-5. Traducción con IA y su revisión (MENU-07).
-6. Página mínima del local (WEB-16).
+1. Agotados en servicio para el personal (MENU-04). ← siguiente
+2. Códigos QR y carta en papel (MENU-08, MENU-10).
+3. Fotos de los platos.
+4. Traducción con IA y su revisión (MENU-07).
+5. Página mínima del local (WEB-16).
 
 ## F3 · Reservas · pendiente
 RES-12 (sin overbooking) primero; después reservar desde la web y el widget, emails, cancelación por enlace, vista del día, plano de sala, clientes, lista de espera y WhatsApp. Aquí llegan el barrido del outbox desde el panel, el cron diario y los recordatorios.
@@ -193,6 +203,7 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 - Resend en las previews: clave aparte o sin envío.
 - Recordatorios de reservas: el día anterior a la hora del turno, o el mismo día (RES-05).
 - IA: si va incluida en los módulos o se vende aparte, y si el local ve su consumo (04-ia.md §8).
+- Colores y logo de cada local en su carta (y después en reservas): dónde se fijan. De momento, un tema cálido común (`diseno/README.md` §2).
 
 ## Infraestructura y operación
 - **Vercel** (Hobby): proyecto de la plataforma con `app.cubierto.site`. Variables necesarias: base de datos, Better Auth, `PLATFORM_DOMAIN`, `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET`. Para la IA (opcional hasta F2): `ANTHROPIC_API_KEY` y `AI_GLOBAL_BUDGET_EUR`, solo en producción; las previews usan siempre el proveedor simulado.
