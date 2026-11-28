@@ -47,6 +47,38 @@ enum TableShape {
   RECT
 }
 
+/// MENU: tipo de carta. SET_MENU = menú del día con precio cerrado (MENU-06)
+enum MenuType {
+  A_LA_CARTE
+  SET_MENU
+}
+
+/// Los 14 alérgenos de declaración obligatoria (Reglamento UE 1169/2011), lista cerrada (02-carta-qr §4)
+enum Allergen {
+  GLUTEN
+  CRUSTACEANS
+  EGGS
+  FISH
+  PEANUTS
+  SOY
+  MILK
+  TREE_NUTS
+  CELERY
+  MUSTARD
+  SESAME
+  SULPHITES
+  LUPIN
+  MOLLUSCS
+}
+
+enum MenuTag {
+  VEGETARIAN
+  VEGAN
+  SPICY
+  HOUSE_SPECIAL
+  NEW
+}
+
 enum AiJobStatus {
   PENDING
   RUNNING
@@ -89,6 +121,10 @@ model Tenant {
   aiSettings     AiSettings?
   aiUsage        AiUsage[]
   aiJobs         AiJob[]
+  menus          Menu[]
+  menuSections   MenuSection[]
+  menuItems      MenuItem[]
+  menuSettings   MenuSettings?
 }
 
 model User {
@@ -273,6 +309,7 @@ model Venue {
   tables      Table[]
   floorZones  FloorZone[]
   closedDates ClosedDate[]
+  menus       Menu[]
 
   /// Permite claves foráneas (id, tenantId): una mesa no puede colgar del local de otro tenant
   @@unique([id, tenantId])
@@ -456,4 +493,92 @@ model AiJob {
   @@unique([tenantId, idempotencyKey])
   @@index([status, nextAttemptAt])
   @@index([tenantId, createdAt])
+}
+
+// ─── Carta digital y QR (02-carta-qr.md) ───────────────────────────────────────
+
+/// MENU-02: una carta del local ("Carta", "Menú del día", "Bebidas")
+model Menu {
+  id            String    @id @default(cuid())
+  tenantId      String
+  venueId       String
+  name          String
+  description   String?
+  type          MenuType  @default(A_LA_CARTE)
+  /// Solo SET_MENU: precio cerrado del menú, en céntimos
+  setPriceCents Int?
+  /// [{ days: [1..7], from: "13:00", to: "16:00" }] en la hora del local; null = siempre (MENU-06)
+  availability  Json?
+  position      Int
+  isPublished   Boolean   @default(false)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt     DateTime? @db.Timestamptz(3)
+
+  tenant   Tenant        @relation(fields: [tenantId], references: [id])
+  venue    Venue         @relation(fields: [venueId, tenantId], references: [id, tenantId])
+  sections MenuSection[]
+
+  @@unique([id, tenantId])
+  @@index([tenantId, venueId])
+}
+
+/// MENU-02: sección de una carta ("Entrantes", "Primeros (a elegir)")
+model MenuSection {
+  id          String    @id @default(cuid())
+  tenantId    String
+  menuId      String
+  name        String
+  description String?
+  position    Int
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id])
+  menu   Menu       @relation(fields: [menuId, tenantId], references: [id, tenantId])
+  items  MenuItem[]
+
+  @@unique([id, tenantId])
+  @@index([tenantId, menuId])
+}
+
+/// MENU-03: un plato o bebida
+model MenuItem {
+  id          String     @id @default(cuid())
+  tenantId    String
+  sectionId   String
+  name        String
+  /// ≤ 300 caracteres
+  description String?
+  /// Hasta 4 precios en céntimos: [{ label: "Copa" | null, priceCents: 350 }]. Vacío = sin precio (con nota) o incluido en el menú
+  prices      Json       @default("[]")
+  /// "S/M", "por persona", "según mercado"
+  priceNote   String?
+  allergens   Allergen[] @default([])
+  /// Trazas ("puede contener")
+  mayContain  Allergen[] @default([])
+  tags        MenuTag[]  @default([])
+  /// false = "Agotado" (MENU-04): se muestra, no se oculta
+  isAvailable Boolean    @default(true)
+  position    Int
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
+  deletedAt   DateTime?  @db.Timestamptz(3)
+
+  tenant  Tenant      @relation(fields: [tenantId], references: [id])
+  section MenuSection @relation(fields: [sectionId, tenantId], references: [id, tenantId])
+
+  @@index([tenantId, sectionId])
+}
+
+/// Ajustes de la carta del local. Sin fila = valores por defecto
+model MenuSettings {
+  tenantId            String   @id
+  /// Idiomas publicados además de "es" (MENU-07)
+  enabledLocales      String[] @default([])
+  /// Texto propio que se añade al aviso de alérgenos (MENU-05)
+  allergenNoticeExtra String?
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
 }

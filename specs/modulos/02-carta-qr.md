@@ -1,6 +1,6 @@
 # 02 · Carta digital y QR (`MENU`)
 
-**Estado:** Borrador v0.2 · **Fase:** F2 · **Depende de:** `00-plataforma.md`
+**Estado:** v0.3 · **Fase:** F2 (en curso: editor hecho el 28/11/2026) · **Depende de:** `00-plataforma.md`
 
 ## 1. Objetivo
 
@@ -14,7 +14,7 @@ El restaurante publica su carta en el móvil del comensal con un QR, la cambia a
 
 ## 3. Página pública
 
-- URL: `app.<PLATFORM_DOMAIN>/c/<slug>` y, si el QR es de mesa, `app.<PLATFORM_DOMAIN>/c/<slug>?t=<qrToken>`. **Provisional** hasta antes de F2 (ver `00-plataforma.md` §10): una vez impresos los QR, la dirección no se puede cambiar.
+- URL: `app.<PLATFORM_DOMAIN>/c/<slug>` y, si el QR es de mesa, `app.<PLATFORM_DOMAIN>/c/<slug>?t=<qrToken>`. **Decidida el 28/11/2026** (`<slug>.<PLATFORM_DOMAIN>` queda para la página mínima del local o la redirección a su web, WEB-16). Una vez impresos los QR, la dirección no se puede cambiar.
 - Muestra las cartas disponibles **ahora** (según su ventana de disponibilidad y la zona horaria del local); el resto, plegadas como "Disponible de 13:00 a 16:00".
 - Navegación por secciones fija arriba; buscador de platos; filtro "Sin…" por alérgeno (oculta platos que contienen el alérgeno elegido).
 - Selector de idioma visible si hay traducciones publicadas; por defecto, el idioma del navegador si existe, si no español.
@@ -54,6 +54,7 @@ model MenuSection {
   name      String                       // "Entrantes"
   description String?                    // "Elige uno" en menús del día
   position  Int
+  deletedAt DateTime?                    // borrado lógico, como cartas y platos
   @@index([tenantId, menuId])
 }
 
@@ -63,9 +64,9 @@ model MenuItem {
   sectionId   String
   name        String
   description String?                    // ≤ 300 caracteres
-  priceCents  Int?                       // null en SET_MENU o "precio según mercado"
-  priceNote   String?                    // "S/M", "por persona", "ración / media"
-  imageAssetId String?
+  prices      Json                       // hasta 4: [{ label: "Copa" | null, priceCents: 350 }]; [] en SET_MENU o "según mercado" (28/11/2026)
+  priceNote   String?                    // "S/M", "por persona", "según mercado"
+  imageAssetId String?                   // llega con las fotos de los platos
   allergens   Allergen[]                 // de la lista cerrada
   mayContain  Allergen[]                 // trazas
   tags        MenuTag[]                  // VEGETARIAN | VEGAN | SPICY | HOUSE_SPECIAL | NEW
@@ -91,7 +92,6 @@ model Translation {                      // para Menu, MenuSection y MenuItem
 model MenuSettings {
   tenantId        String @id
   enabledLocales  String[]               // idiomas publicados además de "es"
-  showPrices      Boolean @default(true)
   allergenNoticeExtra String?            // texto adicional del local
 }
 ```
@@ -144,9 +144,8 @@ Como STAFF quiero marcar un plato como agotado desde el móvil durante el servic
 - Descarga en PNG/SVG y un PDF A4 imprimible con varias tarjetas por hoja (nombre del local, número de mesa, texto "Escanea para ver la carta").
 - El QR apunta siempre a la plataforma, de modo que cambiar la carta no obliga a reimprimir.
 
-### MENU-09 · Visibilidad de precios
-- `showPrices = false` oculta todos los precios (para cartas de evento o vinos por consulta) y muestra "Consultar precio".
-- **Revisar antes de F2 (§9):** la normativa exige precios visibles; ocultarlos solo cabe en cartas que no se venden al público (eventos privados).
+### ~~MENU-09 · Visibilidad de precios~~ (descartada el 28/11/2026)
+- Los precios se ven siempre: la normativa los exige en la carta al público. Un plato concreto puede ir sin precio con una nota ("según mercado"), y un menú del día muestra su precio cerrado.
 
 ### MENU-10 · Carta en papel imprimible
 Por qué: en la Comunidad de Madrid el local debe ofrecer en todo momento la carta y la lista de precios en formato físico; el QR es siempre opcional para el cliente y no puede pedir registro ni datos ([Comunidad de Madrid](https://www.comunidad.madrid/node/73652)). La web comercial promete que la carta en papel sale del mismo sitio que la del QR.
@@ -154,6 +153,18 @@ Por qué: en la Comunidad de Madrid el local debe ofrecer en todo momento la car
 - Mismo origen de datos que la página pública: un precio cambiado en el panel sale igual en el QR y en el PDF siguiente. El PDF lleva la fecha de generación al pie.
 - Incluye el QR general en una esquina y el texto "También en tu móvil".
 - Tras cambiar un precio, el panel muestra un aviso: "Has cambiado precios: imprime la carta en papel actualizada".
+
+### Implementado: editor de la carta (28/11/2026)
+
+MENU-02, MENU-03, MENU-05 (en el editor) y MENU-06 (en el editor), en `/panel/carta` (vista D11), solo para el `OWNER`. Detalle en `specs/progreso.md` (F2, bloque 1). Lo que concreta o cambia:
+
+- **Varios precios por plato** (decisión del 28/11/2026): hasta 4, cada uno con su etiqueta si hay más de uno ("Copa", "Botella", "Media ración"). Se guardan en `MenuItem.prices` (JSON con céntimos enteros). En una carta normal, un plato lleva al menos un precio o una nota de precio; en un menú del día el precio es opcional (suplementos).
+- **Ordenar con "Subir" y "Bajar"** en cartas, secciones y platos: funcionan con teclado, lector de pantalla y sin JavaScript. Arrastrar con el ratón queda como mejora.
+- **Agotado desde el editor**: un toque en "Disponible / Agotado" de cada plato (el personal tendrá su pantalla en MENU-04).
+- **Duplicar** copia secciones y platos; la copia sale sin publicar y con todo disponible.
+- **Borrar** es lógico en cartas, secciones (con sus platos) y platos. Una carta borrada deja de estar publicada.
+- **Horario de una carta**: hasta 3 franjas con días y horas en la hora del local; sin franjas, siempre disponible. Una franja no pasa de medianoche.
+- **Alérgenos**: sin ninguno marcado, el editor pide confirmar "Este plato no contiene ninguno de los 14 alérgenos". Las trazas no repiten lo que ya lleva el plato.
 
 ## 7. Fase 2 (no construir en el MVP)
 
@@ -171,6 +182,6 @@ Para que el modelo no lo impida: pedidos en mesa usarán `Table.qrToken` para sa
 ## 9. Preguntas abiertas
 
 - [ ] ¿Límite de platos o fotos por plan? (propuesta: sin límite en el MVP, revisar con el uso)
-- [ ] ¿Cartas de vinos con varios precios por plato (copa / botella)? Si es frecuente, añadir `priceVariants` antes de F2.
+- [x] ~~¿Cartas de vinos con varios precios por plato (copa / botella)?~~ Sí: hasta 4 precios con etiqueta (28/11/2026).
 - [ ] Coste de traducción con IA: ¿incluido sin límite o con un número de traducciones al mes?
-- [ ] MENU-09: ¿se mantiene ocultar precios? La normativa pide precios visibles en la carta al público (19/11/2026).
+- [x] ~~MENU-09: ¿se mantiene ocultar precios?~~ No: los precios se ven siempre (28/11/2026).

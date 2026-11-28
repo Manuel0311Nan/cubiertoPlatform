@@ -1,6 +1,6 @@
 # Progreso de la plataforma
 
-**Última actualización:** 27/11/2026 (CI y Sentry: F0 terminada)
+**Última actualización:** 28/11/2026 (F2: editor de la carta)
 
 Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se han tomado por el camino. Se actualiza en cada PR que añada o cambie funcionalidad (CLAUDE.md §9).
 
@@ -11,7 +11,7 @@ Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se ha
 | Fase | Contenido | Estado |
 |---|---|---|
 | **F0** Fundaciones | Monorepo, base de datos, entrada, alta de locales, panel, datos del local, mesas, equipo, base de IA, CI y Sentry | ✅ Hecha (faltan pasos de configuración, abajo) |
-| **F2** Carta QR | `MENU-*` y, al final, la página mínima del local (WEB-16) | ⏳ Siguiente |
+| **F2** Carta QR | `MENU-*` y, al final, la página mínima del local (WEB-16) | 🟡 En curso: editor hecho |
 | **F3** Reservas | `RES-*`, empezando por RES-12 | ⏳ Pendiente |
 | **Antes del piloto** | Stripe, RGPD, superadmin completo, panel instalable | ⏳ Pendiente |
 | **F1** Webs | "Mi web" con visitas, plantilla, API pública | ⏳ Pendiente |
@@ -121,8 +121,30 @@ Pieza interna, sin pantallas para el local todavía. La usará primero la traduc
 
 ---
 
-## F2 · Carta QR · pendiente
-Editor de carta y alérgenos, menú del día, agotados en servicio, códigos QR y traducción con IA. Al final, la página mínima del local (WEB-16) con el botón a la carta. Antes de imprimir el primer QR: cerrar la dirección pública de la carta.
+## F2 · Carta QR · en curso
+
+Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
+
+### Hecho
+
+#### 1. Editor de la carta · MENU-02, MENU-03, MENU-05, MENU-06 (28/11/2026, PR pendiente)
+- **Carta** en el panel (`/panel/carta`, vista D11), solo para el responsable. El personal ve un aviso: su pantalla de agotados llega con MENU-04.
+- **Varias cartas por local** como pestañas ("Carta", "Menú del día", "Bebidas"…): crear, ajustes, publicar / dejar de publicar, duplicar (con secciones y platos, sin publicar), ordenar y eliminar con confirmación.
+- **Menú del día**: precio cerrado y horario (hasta 3 franjas de días y horas en la hora del local).
+- **Secciones** con nombre y nota ("Elige uno"): añadir, editar, ordenar y quitar (con sus platos).
+- **Platos** en la ficha de la derecha: nombre, hasta 4 precios con etiqueta (copa / botella), nota de precio, descripción, los 14 alérgenos, trazas, etiquetas (vegetariano, vegano, picante, de la casa, nuevo) y "Agotado hoy". Precio escrito como en España ("9,5", "1.250,00") y guardado en céntimos. Sin alérgenos marcados hay que confirmarlo.
+- **Agotado / Disponible** con un toque desde la lista, y "Subir / Bajar" en todo (teclado y lector de pantalla).
+- Todo borrado es lógico. Al guardar se invalida la caché `tenant:<id>:menu` para la carta pública.
+- Migración `20261128100000_menu` (`Menu`, `MenuSection`, `MenuItem`, `MenuSettings`, con RLS).
+- De paso: el SDK de Sentry del navegador se descarga aparte y solo si hay DSN (la primera carga baja de ~180 a ~145 kB en el panel).
+
+### Siguiente en F2
+1. Página pública `/c/<local>` con buscador, filtro de alérgenos y horario de cada carta (MENU-01, MENU-05, MENU-06). ← siguiente
+2. Agotados en servicio para el personal (MENU-04).
+3. Códigos QR y carta en papel (MENU-08, MENU-10).
+4. Fotos de los platos.
+5. Traducción con IA y su revisión (MENU-07).
+6. Página mínima del local (WEB-16).
 
 ## F3 · Reservas · pendiente
 RES-12 (sin overbooking) primero; después reservar desde la web y el widget, emails, cancelación por enlace, vista del día, plano de sala, clientes, lista de espera y WhatsApp. Aquí llegan el barrido del outbox desde el panel, el cron diario y los recordatorios.
@@ -161,13 +183,15 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 | 27/11 | El mes del presupuesto de IA se cuenta en hora de Madrid | "Se renueva el día 1" para el local, no a la 1:00 de la madrugada |
 | 27/11 | CI con PostgreSQL desechable; migraciones de producción en el build de Vercel | Sin secretos en CI; las migraciones van antes que el código que las necesita y nunca desde una preview |
 | 27/11 | Sentry solo errores y sin datos personales | RGPD: los errores sirven sin saber quién era el comensal o el dueño |
+| 28/11 | Carta en `app.cubierto.site/c/<local>` | `<local>.cubierto.site` queda para la página del local o la redirección a su web |
+| 28/11 | Hasta 4 precios por plato con etiqueta; no se pueden ocultar los precios | Copa / botella y ración / media son habituales; la normativa exige precios visibles |
+| 28/11 | Ordenar con "Subir / Bajar" antes que arrastrar | Funciona con teclado, lector de pantalla y sin JavaScript; arrastrar queda como mejora |
 
 ## Decisiones pendientes que afectan a lo construido
 - Módulos activos sin pago en el alta (PLT-01).
 - Si el personal necesita ver Ajustes de reservas (00-plataforma §10).
 - Resend en las previews: clave aparte o sin envío.
 - Recordatorios de reservas: el día anterior a la hora del turno, o el mismo día (RES-05).
-- Dirección pública de la carta, antes de F2.
 - IA: si va incluida en los módulos o se vende aparte, y si el local ve su consumo (04-ia.md §8).
 
 ## Infraestructura y operación
@@ -176,4 +200,5 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 - **Migraciones:** desde el 27/11/2026 se aplican solas en el build de producción de Vercel (`apps/platform/scripts/migrate-production.mjs`). A mano solo si hace falta adelantarlas: `pnpm db:migrate:deploy` contra la conexión directa de `main`.
 - **Resend:** dominio `cubierto.site` verificado; la plataforma necesita su propia clave en Vercel.
 - **Turborepo:** el cliente de Prisma (`packages/db/src/generated`) está declarado como salida de `@cubierto/db#build` (`packages/db/turbo.json`). Sin eso, cuando turbo reutilizaba la caché no lo recuperaba y la compilación de Vercel fallaba con `Can't resolve './generated/prisma/enums.ts'` (26/11/2026).
+- **Pendiente:** el panel no tiene favicon (cada página pide `/favicon.ico` y da 404). Llega con los iconos del panel instalable (PLT-12).
 - **Pendiente:** cambiar `sslmode=require` por `sslmode=verify-full` en las cadenas de conexión antes de actualizar a `pg` 9 (hoy solo da un aviso).
