@@ -213,18 +213,19 @@ Como STAFF quiero ver todas las reservas del día y gestionarlas durante el serv
 - `/panel/reservas`: selector de fecha, lista agrupada por turno y hora, con nombre, personas, estado, comentario y notas.
 - Totales por turno: reservas, cubiertos, cubiertos sentados.
 - Acciones de un toque: Sentar, Completar, No presentado, Cancelar; asignar mesa opcional.
-- Refresco automático cada 20 s (TanStack Query) y al volver a la pestaña; indicador "Actualizado hace X s".
+- Refresco automático cada 20 s y al volver a la pestaña; indicador "Actualizado hace X s". *Hecho el 4/12/2026 con `router.refresh()` de Next, sin TanStack Query: no se refresca mientras se escribe en un formulario.*
 - Usable en tablet y móvil.
 
 ### RES-09 · Reserva manual y walk-in
 - El personal crea reservas telefónicas (`source = PHONE`) o cerradas por chat de WhatsApp (`source = WHATSAPP`, ver RES-18) con los mismos datos; email opcional. El origen se elige en el formulario y por defecto es Teléfono.
 - Por defecto se aplican las mismas reglas de capacidad; el OWNER puede forzar una reserva por encima de la capacidad con confirmación explícita ("Forzar") que queda registrada en `ReservationEvent`.
-- Walk-in: alta rápida con personas y nombre opcional, directamente `SEATED`.
+- Walk-in: alta rápida con personas y nombre opcional, directamente `SEATED`. *Hecho el 4/12/2026: a la hora actual, en el turno abierto o el más cercano de ese día; no mira la capacidad (el grupo ya está dentro). Las reservas del personal entran `CONFIRMED` aunque el local confirme a mano y sin el tope de grupo online ni la antelación mínima.*
 
 ### RES-10 · Lista de espera
 - Si no hay huecos, el comensal puede apuntarse a la lista de espera para un turno (estado `WAITLIST`).
 - El personal ve la lista y la convierte en reserva confirmada (envía confirmación) o la descarta.
 - Sin avisos automáticos de hueco liberado en el MVP.
+- *Hecho el 4/12/2026:* se ofrece bajo cada turno que tenga alguna hora completa (propuesta, **a confirmar por Manuel**; la alternativa es solo cuando no queda ninguna). El comensal elige la hora que prefiere; una vez por teléfono, turno y día. Confirmar desde la sala permite otra hora del mismo turno, pasa por el cerrojo de RES-12 y el OWNER puede forzar como en RES-09. Descartar = `CANCELLED_BY_VENUE`, sin aviso.
 
 ### RES-11 · Configurar turnos y reglas
 - El OWNER crea turnos, capacidades, duración por tamaño de grupo, antelaciones, días cerrados y textos de política.
@@ -242,7 +243,7 @@ Como STAFF quiero ver todas las reservas del día y gestionarlas durante el serv
 ### RES-13 · Fichas de cliente
 - Lista de clientes con búsqueda por nombre, teléfono o email; ficha con historial de reservas, visitas, no-shows y notas internas.
 - `dietaryNotes` (alergias o intolerancias declaradas) **solo** se guarda si el comensal marca una casilla de consentimiento explícito específica; sin ella, el campo no se muestra ni se guarda. Se trata como dato de salud: no aparece en listados, solo en la ficha y en la reserva del día.
-- Anonimizar un cliente (RGPD) sustituye nombre, teléfono, email y notas por valores vacíos y conserva las reservas para estadísticas.
+- Anonimizar un cliente (RGPD) sustituye nombre, teléfono, email y notas por valores vacíos y conserva las reservas para estadísticas. *Hecho el 4/12/2026: solo el OWNER; también vacía alergias, consentimientos y los comentarios de sus reservas (texto libre del comensal). La lista solo enseña clientes con teléfono o email: los walk-ins sin datos no salen. Visitas = reservas sentadas; no presentados = `NO_SHOW`.*
 
 ### RES-14 · Protección del formulario público
 - Rate limit: 10 consultas de disponibilidad/minuto y 5 reservas/hora por IP y tenant.
