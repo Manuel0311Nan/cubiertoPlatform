@@ -50,6 +50,10 @@ export const publicReservations = {
   privacy: "He leído la política de privacidad",
   privacyError: "Marca la casilla para poder guardar tu reserva.",
   marketing: (venue: string) => `Quiero recibir novedades de ${venue}`,
+  /** RES-19: aviso y casilla del email de reseña (borrador legal, texto 1; pendiente del abogado). */
+  reviewNotice:
+    "Usaremos tu email para enviarte la confirmación y el recordatorio de tu reserva. Al día siguiente de tu visita te enviaremos también un único email para que, si quieres, dejes tu opinión en Google. Puedes darte de baja en ese email o marcar aquí:",
+  reviewOptOut: "No quiero recibir el email para dejar mi opinión",
   honeypot: "No rellenes este campo",
   submit: "Confirmar reserva",
   submitting: "Guardando tu reserva…",
@@ -167,6 +171,20 @@ export const reservationSettings = {
     mediumError: "Tiene que ser mayor que el de los grupos pequeños.",
     save: "Guardar reglas",
     saved: "Reglas guardadas.",
+  },
+  notices: {
+    title: "Avisos",
+    intro: "Los emails que salen solos. La confirmación y el aviso de cada reserva online siempre se envían.",
+    reminder: "Recordatorio el día antes",
+    reminderHint: "Por la mañana, a quien reservó con más de 24 horas de antelación. Lleva el enlace para cancelar.",
+    review: "Pedir la reseña en Google al día siguiente",
+    reviewHint: "Un solo email a quien vino, sin preguntar antes si le gustó, y como mucho uno cada 90 días. Cada email lleva su enlace de baja.",
+    reviewNoUrl: "Para activarlo, pega primero el enlace de reseñas de tu ficha de Google en El local. Lo encuentras en tu Perfil de Empresa: Pedir reseñas.",
+    reviewNoUrlLink: "Ir a El local",
+    reviewLegal: "Antes de activarlo, revisa con tu asesor el aviso legal de este email.",
+    save: "Guardar avisos",
+    saved: "Avisos guardados.",
+    noReviewUrl: "Falta el enlace de reseñas de Google en El local.",
   },
   closures: {
     title: "Cerrar un turno",

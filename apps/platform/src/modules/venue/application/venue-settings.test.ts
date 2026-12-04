@@ -24,6 +24,7 @@ const details = {
   phone: "+34600123456",
   whatsappPhone: null,
   email: "hola@casabrezo.test",
+  googleReviewUrl: "https://g.page/r/CasaBrezoTest/review",
 };
 
 beforeAll(() => requireTestDatabase());

@@ -3,8 +3,8 @@
  * datos de personas en las URLs. Sin dependencias, para usarlo en el navegador, el servidor y edge.
  */
 
-/** Rutas con un secreto en el propio camino: /invitacion/<token>. */
-const SECRET_PATHS = [/(\/invitacion\/)[^/?#]+/g];
+/** Rutas con un secreto en el propio camino: /invitacion/<token>, /r/<slug>/cancelar/<token> (RES-06) y /r/<slug>/baja-resenas/<token> (RES-19). */
+const SECRET_PATHS = [/(\/invitacion\/)[^/?#]+/g, /(\/cancelar\/)[^/?#]+/g, /(\/baja-resenas\/)[^/?#]+/g];
 
 /**
  * Quita de una URL lo que no debe salir del servidor: el token de la invitación en la ruta y el

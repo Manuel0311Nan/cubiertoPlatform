@@ -47,7 +47,7 @@ async function dispatchClaimed(event: OutboxEvent, deps: OutboxDeps): Promise<"S
   const db = getSystemDb();
   const attempts = event.attempts + 1;
   try {
-    await handlerFor(event, deps).deliver(payloadOf(event), { eventId: event.id, email: deps.email, now: deps.now });
+    await handlerFor(event, deps).deliver(payloadOf(event), { eventId: event.id, tenantId: event.tenantId, email: deps.email, now: deps.now });
     await db.outboxEvent.update({
       where: { id: event.id },
       data: { status: "SENT", attempts, sentAt: deps.now(), lastError: null, payload: redactedPayload(event, deps) },
@@ -122,4 +122,49 @@ export async function processDueOutboxEvents(deps: OutboxDeps = defaultOutboxDep
     else result.retrying += 1;
   }
   return result;
+}
+
+/** PLT-08, barrido oportunista: como mucho uno por minuto por instancia, y corto. */
+export const OPPORTUNISTIC_SWEEP_INTERVAL_MS = 60_000;
+export const OPPORTUNISTIC_SWEEP_LIMIT = 5;
+let lastOpportunisticSweep = 0;
+
+/**
+ * PLT-08, "Envíos sin cron cada minuto", punto 2: las peticiones que ya tienen la base de datos
+ * despierta (el panel y la página pública de reservas) lanzan con `after()` un barrido corto para
+ * los reintentos de 1, 5 y 15 minutos. Nunca lanza: un fallo aquí no puede romper la página.
+ */
+export async function sweepOutboxOpportunistically(deps?: OutboxDeps): Promise<boolean> {
+  const now = (deps?.now ?? (() => new Date()))().getTime();
+  if (now - lastOpportunisticSweep < OPPORTUNISTIC_SWEEP_INTERVAL_MS) return false;
+  lastOpportunisticSweep = now;
+  try {
+    await processDueOutboxEvents(deps ?? defaultOutboxDeps(), OPPORTUNISTIC_SWEEP_LIMIT);
+  } catch (error) {
+    reportProblem(`Outbox: el barrido oportunista ha fallado (${error instanceof Error ? error.name : "error"})`, { tags: { area: "outbox.sweep" } });
+  }
+  return true;
+}
+
+/** Solo para tests: vuelve a permitir un barrido oportunista al momento. */
+export function resetOpportunisticSweep(): void {
+  lastOpportunisticSweep = 0;
+}
+
+/**
+ * PLT-08, punto 3: barrido del cron diario como red de seguridad. Repite tandas hasta que no queda
+ * nada que toque o se acaba el tiempo.
+ */
+export async function drainDueOutboxEvents(deps: OutboxDeps = defaultOutboxDeps(), budgetMs = 240_000) {
+  const started = Date.now();
+  const total = { sent: 0, retrying: 0, failed: 0, skipped: 0 };
+  while (Date.now() - started < budgetMs) {
+    const batch = await processDueOutboxEvents(deps, 50);
+    total.sent += batch.sent;
+    total.retrying += batch.retrying;
+    total.failed += batch.failed;
+    total.skipped += batch.skipped;
+    if (batch.sent + batch.retrying + batch.failed + batch.skipped < 50) break;
+  }
+  return total;
 }

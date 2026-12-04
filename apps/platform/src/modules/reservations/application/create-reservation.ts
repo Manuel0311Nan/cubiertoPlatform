@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import { getTenantDb, type ReservationSource, type ReservationStatus, type TenantTransaction } from "@cubierto/db";
 import { CAPACITY_STATUSES, computeAvailability, findSlot, nearestAvailable, type Slot } from "../domain/availability";
 import { MAX_ACTIVE_PER_PHONE_PER_DAY } from "../domain/booking";
-import { generateCancelToken, generateReservationCode, hashCancelToken } from "../domain/codes";
+import { generateReservationCode, hashCancelToken } from "../domain/codes";
+import { deriveCancelToken, RESERVATION_EVENTS } from "../domain/notices";
 import { readReservationConfig } from "./config";
 import { dayBounds, readDay } from "./day";
+import { reservationLinkSecret } from "./notices";
 
 /**
  * RES-02 y RES-12: crear una reserva sin overbooking. En una única transacción:
@@ -15,7 +17,7 @@ import { dayBounds, readDay } from "./day";
  * El aviso por email sale por el outbox (CLAUDE.md §6.5): nunca dentro de la transacción.
  */
 
-export const RESERVATION_CREATED_EVENT = "reservation.created";
+export const RESERVATION_CREATED_EVENT = RESERVATION_EVENTS.created;
 
 export interface NewReservation {
   date: string;
@@ -26,6 +28,8 @@ export interface NewReservation {
   email: string | null;
   comment: string | null;
   marketingConsent: boolean;
+  /** RES-19: marcó "No quiero recibir el email para dejar mi opinión". */
+  reviewOptOut?: boolean;
   source: ReservationSource;
   /** Notas internas del personal (RES-09). */
   staffNotes?: string | null;
@@ -51,7 +55,8 @@ export interface CreatedReservation {
 }
 
 export type CreateReservationResult =
-  | { ok: true; reservation: CreatedReservation }
+  /** `noticeEventId`: el aviso del outbox (RES-03, RES-04); enviarlo tras el commit con `after()`. */
+  | { ok: true; reservation: CreatedReservation; noticeEventId: string }
   /** El hueco se llenó entre la consulta y la reserva (RES-02). */
   | { ok: false; code: "SLOT_FULL"; alternatives: Slot[] }
   /** Esa hora no se ofrece ese día: cerrado, fuera de turno, ya pasada o demasiado lejos. */
@@ -70,19 +75,20 @@ export async function lockDay(tx: TenantTransaction, venueId: string, date: stri
 export async function upsertCustomer(
   tx: TenantTransaction,
   tenantId: string,
-  input: { name: string; phone: string | null; email: string | null; marketingConsent: boolean },
+  input: { name: string; phone: string | null; email: string | null; marketingConsent: boolean; reviewOptOut?: boolean },
   now: Date,
 ): Promise<string> {
   // ON CONFLICT: dos reservas a la vez del mismo teléfono en días distintos no chocan.
   // Se conservan el nombre y el email que ya tenía la ficha (el personal puede haberlos corregido).
   // Sin teléfono (un walk-in) no hay conflicto posible: siempre es una ficha nueva.
   const rows = await tx.$queryRaw<{ id: string }[]>`
-    INSERT INTO "Customer" ("id", "tenantId", "name", "phone", "email", "marketingConsentAt", "createdAt", "updatedAt")
+    INSERT INTO "Customer" ("id", "tenantId", "name", "phone", "email", "marketingConsentAt", "reviewEmailOptOutAt", "createdAt", "updatedAt")
     VALUES (${randomUUID()}, ${tenantId}, ${input.name}, ${input.phone}, ${input.email},
-            ${input.marketingConsent ? now : null}, ${now}, ${now})
+            ${input.marketingConsent ? now : null}, ${input.reviewOptOut ? now : null}, ${now}, ${now})
     ON CONFLICT ("tenantId", "phone") DO UPDATE SET
       "email" = COALESCE("Customer"."email", EXCLUDED."email"),
       "marketingConsentAt" = COALESCE("Customer"."marketingConsentAt", EXCLUDED."marketingConsentAt"),
+      "reviewEmailOptOutAt" = COALESCE("Customer"."reviewEmailOptOutAt", EXCLUDED."reviewEmailOptOutAt"),
       "updatedAt" = EXCLUDED."updatedAt"
     RETURNING "id"`;
   return rows[0]!.id;
@@ -142,13 +148,15 @@ export async function createReservation(
 
       const customerId = await upsertCustomer(tx, tenantId, input, now);
       const status: ReservationStatus = staff || rules.autoConfirm ? "CONFIRMED" : "PENDING";
-      const cancelToken = generateCancelToken();
+      const code = await uniqueCode(tx);
+      // RES-06: el token se deriva del local y el código; solo se guarda su hash (ver domain/notices).
+      const cancelToken = deriveCancelToken(reservationLinkSecret(), tenantId, code);
       const durationMinutes = availability.status === "ok" ? availability.durationMinutes : 0;
       const reservation = await tx.reservation.create({
         data: {
           tenantId,
           venueId: venue.id,
-          code: await uniqueCode(tx),
+          code,
           customerId,
           startsAt: slot.startsAt,
           durationMinutes,
@@ -173,12 +181,12 @@ export async function createReservation(
           data: { source: input.source, status, ...(forced ? { forced: true } : {}) },
         },
       });
-      // RES-03 y RES-04 (emails al comensal y al local) registran su canal para este evento.
-      // El token del enlace para cancelar (RES-06) solo viaja aquí y se borra al enviarse.
-      await tx.outboxEvent.create({
-        data: { tenantId, type: RESERVATION_CREATED_EVENT, payload: { reservationId: reservation.id, cancelToken } },
+      // RES-03 y RES-04: emails al comensal y al local. Solo el id: los datos se leen al enviar.
+      const notice = await tx.outboxEvent.create({
+        data: { tenantId, type: RESERVATION_CREATED_EVENT, payload: { reservationId: reservation.id } },
+        select: { id: true },
       });
-      return { ok: true, reservation };
+      return { ok: true, reservation, noticeEventId: notice.id };
     },
     { timeout: 15_000 },
   );

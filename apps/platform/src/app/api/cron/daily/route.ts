@@ -1,0 +1,42 @@
+import { drainDueOutboxEvents } from "@/modules/notifications/application/outbox";
+import { runReservationDailyTasks } from "@/modules/reservations/application/daily";
+import { reportException } from "@/observability/report";
+
+export const dynamic = "force-dynamic";
+// Recorre todos los locales y vacía el outbox: hasta 5 minutos.
+export const maxDuration = 300;
+
+/**
+ * PLT-08, punto 3: la única ruta de lo diario, programada en vercel.json a las 8:00 UTC y protegida
+ * con `Authorization: Bearer <CRON_SECRET>` (Vercel Cron lo manda solo). En orden:
+ * 1. RES-05 y RES-19: crea los recordatorios de mañana y los emails de reseña de ayer.
+ * 2. Más tareas diarias de otros módulos (BILL-09: runBillingDailyTasks(now) aquí).
+ * 3. Barre el outbox: envía lo que acaba de crear y, como red de seguridad, lo que se quedó pendiente.
+ * Cada tarea va aparte: si una falla, las demás siguen. Repetirla el mismo día no duplica avisos.
+ */
+export async function GET(request: Request) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+  const now = new Date();
+  const result: Record<string, unknown> = {};
+
+  try {
+    result.reservations = await runReservationDailyTasks(now, (tenantId, error) =>
+      reportException(error, { tenantId, tags: { area: "cron.daily.reservations" } }),
+    );
+  } catch (error) {
+    reportException(error, { tags: { area: "cron.daily.reservations" } });
+    result.reservations = { error: true };
+  }
+
+  try {
+    result.outbox = await drainDueOutboxEvents();
+  } catch (error) {
+    reportException(error, { tags: { area: "cron.daily.outbox" } });
+    result.outbox = { error: true };
+  }
+
+  return Response.json(result);
+}

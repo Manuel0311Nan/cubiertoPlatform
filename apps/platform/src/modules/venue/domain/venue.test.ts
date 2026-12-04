@@ -71,11 +71,11 @@ describe("PLT-04 · datos del local", () => {
   });
 
   test("PLT-04: campos opcionales vacíos se guardan como vacíos; los mal escritos dan error", () => {
-    const ok = venueDetailsSchema.parse({ name: " Casa Brezo ", addressLine: "", city: " Alcalá ", postalCode: "", phone: "600123456", whatsappPhone: "", email: " Hola@Casa.ES " });
-    expect(ok).toEqual({ name: "Casa Brezo", addressLine: null, city: "Alcalá", postalCode: null, phone: "+34600123456", whatsappPhone: null, email: "hola@casa.es" });
-    const bad = venueDetailsSchema.safeParse({ name: "C", addressLine: "", city: "", postalCode: "2880", phone: "12", whatsappPhone: "", email: "no" });
+    const ok = venueDetailsSchema.parse({ name: " Casa Brezo ", addressLine: "", city: " Alcalá ", postalCode: "", phone: "600123456", whatsappPhone: "", email: " Hola@Casa.ES ", googleReviewUrl: "" });
+    expect(ok).toEqual({ name: "Casa Brezo", addressLine: null, city: "Alcalá", postalCode: null, phone: "+34600123456", whatsappPhone: null, email: "hola@casa.es", googleReviewUrl: null });
+    const bad = venueDetailsSchema.safeParse({ name: "C", addressLine: "", city: "", postalCode: "2880", phone: "12", whatsappPhone: "", email: "no", googleReviewUrl: "http://g.page/r/x" });
     expect(bad.success).toBe(false);
-    if (!bad.success) expect(new Set(bad.error.issues.map((i) => i.path[0]))).toEqual(new Set(["name", "postalCode", "phone", "email"]));
+    if (!bad.success) expect(new Set(bad.error.issues.map((i) => i.path[0]))).toEqual(new Set(["name", "postalCode", "phone", "email", "googleReviewUrl"]));
   });
 });
 

@@ -2,10 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { after } from "next/server";
+import { dispatchOutboxEvent } from "@/modules/notifications/application/outbox";
 import { reportException } from "@/observability/report";
 import { requireOwner, ModuleNotActiveError, type PanelContext } from "@/modules/tenancy/panel";
 import { resolvePublicReservationsTenant } from "./application/config";
+import { cancelReservationByToken } from "./application/cancel";
 import { createReservation } from "./application/create-reservation";
+import { optOutOfReviewEmails, saveNoticeSettings } from "./application/review";
 import { hitRateLimit } from "./application/rate-limit";
 import { joinWaitlist } from "./application/waitlist";
 import {
@@ -147,6 +151,7 @@ export interface BookingFormValues {
   email: string;
   comment: string;
   marketing: boolean;
+  reviewOptOut: boolean;
 }
 
 export interface BookingDone {
@@ -177,7 +182,7 @@ async function clientIp(): Promise<string | null> {
 
 export async function bookAction(slug: string, _previous: BookingFormState, formData: FormData): Promise<BookingFormState> {
   const raw = bookingInputFromForm(formData);
-  const values: BookingFormValues = { name: raw.name, phone: raw.phone, email: raw.email, comment: raw.comment, marketing: raw.marketing === "on" };
+  const values: BookingFormValues = { name: raw.name, phone: raw.phone, email: raw.email, comment: raw.comment, marketing: raw.marketing === "on", reviewOptOut: raw.reviewOptOut === "on" };
 
   const tenant = await resolvePublicReservationsTenant(slug);
   if (!tenant) return { status: "error", values, code: "UNKNOWN" };
@@ -206,12 +211,15 @@ export async function bookAction(slug: string, _previous: BookingFormState, form
       email: input.email,
       comment: input.comment,
       marketingConsent: input.marketing,
+      reviewOptOut: input.reviewOptOut,
       source: formData.get("embed") === "1" ? "WIDGET" : "WEB",
     });
     if (!result.ok) {
       if (result.code === "SLOT_FULL") return { status: "slot_full", values, alternatives: result.alternatives.map((s) => s.time) };
       return { status: "error", values, code: result.code };
     }
+    // RES-03 y RES-04: el aviso sale justo después del commit, sin hacer esperar al comensal (PLT-08).
+    after(() => dispatchOutboxEvent(result.noticeEventId));
     const r = result.reservation;
     return {
       status: "done",
@@ -239,7 +247,7 @@ export async function bookAction(slug: string, _previous: BookingFormState, form
 
 export async function waitlistAction(slug: string, shiftId: string, _previous: BookingFormState, formData: FormData): Promise<BookingFormState> {
   const raw = bookingInputFromForm(formData);
-  const values: BookingFormValues = { name: raw.name, phone: raw.phone, email: raw.email, comment: raw.comment, marketing: raw.marketing === "on" };
+  const values: BookingFormValues = { name: raw.name, phone: raw.phone, email: raw.email, comment: raw.comment, marketing: raw.marketing === "on", reviewOptOut: raw.reviewOptOut === "on" };
 
   const tenant = await resolvePublicReservationsTenant(slug);
   if (!tenant) return { status: "error", values, code: "UNKNOWN" };
@@ -267,6 +275,7 @@ export async function waitlistAction(slug: string, shiftId: string, _previous: B
       email: input.email,
       comment: input.comment,
       marketingConsent: input.marketing,
+      reviewOptOut: input.reviewOptOut,
       source: formData.get("embed") === "1" ? "WIDGET" : "WEB",
     });
     if (!result.ok) return { status: "error", values, code: result.code };
@@ -275,4 +284,48 @@ export async function waitlistAction(slug: string, shiftId: string, _previous: B
     reportException(error, { tenantId: tenant.tenantId, tags: { area: "reservations.waitlist" } });
     return { status: "error", values, code: "UNKNOWN" };
   }
+}
+
+// ─── RES-05 y RES-19 · avisos (panel) ──────────────────────────────────────
+
+export type NoticeSettingsFormState = { status: "idle" | "saved" } | { status: "error"; code: "NO_REVIEW_URL" };
+
+export async function saveNoticeSettingsAction(_previous: NoticeSettingsFormState, formData: FormData): Promise<NoticeSettingsFormState> {
+  const panel = await requireReservationsOwner();
+  const result = await saveNoticeSettings(panel.membership.tenantId, {
+    reminderEnabled: formData.get("reminderEnabled") === "on",
+    reviewRequestEnabled: formData.get("reviewRequestEnabled") === "on",
+  });
+  if (!result.ok) return { status: "error", code: result.code };
+  revalidatePath(SETTINGS_PATH);
+  return { status: "saved" };
+}
+
+// ─── RES-06 · cancelar con el enlace (público) ─────────────────────────────
+
+export type CancelFormState = { status: "idle" | "cancelled" } | { status: "error"; code: "INVALID" | "TOO_LATE" | "UNKNOWN" };
+
+/** El local sale del slug (§6.3) y la reserva, del token: nada llega del cliente salvo el token del enlace. */
+export async function cancelReservationAction(slug: string, token: string): Promise<CancelFormState> {
+  const tenant = await resolvePublicReservationsTenant(slug);
+  if (!tenant) return { status: "error", code: "INVALID" };
+  try {
+    const result = await cancelReservationByToken(tenant.tenantId, token);
+    if (!result.ok) return { status: "error", code: result.code };
+    after(() => dispatchOutboxEvent(result.noticeEventId));
+    return { status: "cancelled" };
+  } catch (error) {
+    reportException(error, { tenantId: tenant.tenantId, tags: { area: "reservations.cancel" } });
+    return { status: "error", code: "UNKNOWN" };
+  }
+}
+
+// ─── RES-19 · baja del email de reseña (público) ───────────────────────────
+
+export type ReviewOptOutFormState = { status: "idle" | "done" | "invalid" };
+
+export async function optOutOfReviewEmailsAction(slug: string, token: string): Promise<ReviewOptOutFormState> {
+  const tenant = await resolvePublicReservationsTenant(slug);
+  if (!tenant) return { status: "invalid" };
+  return { status: (await optOutOfReviewEmails(tenant.tenantId, token)) ? "done" : "invalid" };
 }

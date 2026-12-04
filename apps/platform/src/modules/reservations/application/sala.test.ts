@@ -75,9 +75,9 @@ describe("RES-08 · vista del día", () => {
     const a = await book(tenantId);
     const b = await book(tenantId, { time: "13:00" });
 
-    expect(await changeReservationStatus(tenantId, ACTOR, a.id, "SEATED", now)).toEqual({ ok: true, notice: null });
-    expect(await changeReservationStatus(tenantId, ACTOR, a.id, "COMPLETED", now)).toEqual({ ok: true, notice: null });
-    expect(await changeReservationStatus(tenantId, ACTOR, b.id, "NO_SHOW", now)).toEqual({ ok: true, notice: null });
+    expect(await changeReservationStatus(tenantId, ACTOR, a.id, "SEATED", now)).toEqual({ ok: true, notice: null, noticeEventId: null });
+    expect(await changeReservationStatus(tenantId, ACTOR, a.id, "COMPLETED", now)).toEqual({ ok: true, notice: null, noticeEventId: null });
+    expect(await changeReservationStatus(tenantId, ACTOR, b.id, "NO_SHOW", now)).toEqual({ ok: true, notice: null, noticeEventId: null });
 
     const db = getTenantDb(tenantId);
     const events = await db.reservationEvent.findMany({ where: { reservationId: a.id, type: "status_changed" }, orderBy: { createdAt: "asc" } });
@@ -105,8 +105,15 @@ describe("RES-08 · vista del día", () => {
     const { tenantId } = await tenant();
     const r = await book(tenantId);
     await getTenantDb(tenantId).reservation.update({ where: { id: r.id }, data: { status: "PENDING", confirmedAt: null } });
-    expect(await changeReservationStatus(tenantId, ACTOR, r.id, "CONFIRMED", now)).toEqual({ ok: true, notice: "confirmed" });
-    expect(await changeReservationStatus(tenantId, ACTOR, r.id, "CANCELLED_BY_VENUE", now)).toEqual({ ok: true, notice: "cancelled" });
+    const confirmed = await changeReservationStatus(tenantId, ACTOR, r.id, "CONFIRMED", now);
+    expect(confirmed).toMatchObject({ ok: true, notice: "confirmed", noticeEventId: expect.any(String) });
+    expect(await changeReservationStatus(tenantId, ACTOR, r.id, "CANCELLED_BY_VENUE", now)).toMatchObject({ ok: true, notice: "cancelled" });
+    // El aviso queda en el outbox en la misma transacción que el cambio, con solo el id de la reserva.
+    const events = await getTenantDb(tenantId).outboxEvent.findMany({ where: { type: { in: ["reservation.confirmed", "reservation.cancelled"] } }, orderBy: { createdAt: "asc" } });
+    expect(events.map((e) => [e.type, e.payload])).toEqual([
+      ["reservation.confirmed", { reservationId: r.id }],
+      ["reservation.cancelled", { reservationId: r.id }],
+    ]);
     const saved = await getTenantDb(tenantId).reservation.findUniqueOrThrow({ where: { id: r.id } });
     expect(saved.confirmedAt).not.toBeNull();
     expect(saved.cancelledAt).not.toBeNull();
@@ -212,7 +219,7 @@ describe("RES-10 · lista de espera", () => {
     expect(full.ok ? "ok" : full.code).toBe("SLOT_FULL");
 
     await changeReservationStatus(tenantId, ACTOR, a.id, "CANCELLED_BY_VENUE", now);
-    expect(await confirmFromWaitlist(tenantId, ACTOR, joined.id, "14:00", false, now)).toEqual({ ok: true, notice: "confirmed" });
+    expect(await confirmFromWaitlist(tenantId, ACTOR, joined.id, "14:00", false, now)).toMatchObject({ ok: true, notice: "confirmed", noticeEventId: expect.any(String) });
     const r = await getTenantDb(tenantId).reservation.findUniqueOrThrow({ where: { id: joined.id } });
     expect(r.status).toBe("CONFIRMED");
   });
@@ -222,10 +229,10 @@ describe("RES-10 · lista de espera", () => {
     const one = await joinWaitlist(tenantId, waitRequest(shiftId), now);
     const two = await joinWaitlist(tenantId, waitRequest(shiftId), now);
     if (!one.ok || !two.ok) throw new Error("lista");
-    expect(await confirmFromWaitlist(tenantId, ACTOR, one.id, "15:00", false, now)).toEqual({ ok: true, notice: "confirmed" });
+    expect(await confirmFromWaitlist(tenantId, ACTOR, one.id, "15:00", false, now)).toMatchObject({ ok: true, notice: "confirmed", noticeEventId: expect.any(String) });
     const moved = await getTenantDb(tenantId).reservation.findUniqueOrThrow({ where: { id: one.id } });
     expect(moved.startsAt.toISOString()).toBe("2026-12-18T14:00:00.000Z");
-    expect(await changeReservationStatus(tenantId, ACTOR, two.id, "CANCELLED_BY_VENUE", now)).toEqual({ ok: true, notice: null });
+    expect(await changeReservationStatus(tenantId, ACTOR, two.id, "CANCELLED_BY_VENUE", now)).toEqual({ ok: true, notice: null, noticeEventId: null });
     expect(await confirmFromWaitlist(tenantId, ACTOR, two.id, "15:00", false, now)).toEqual({ ok: false, code: "INVALID_TRANSITION" });
   });
 

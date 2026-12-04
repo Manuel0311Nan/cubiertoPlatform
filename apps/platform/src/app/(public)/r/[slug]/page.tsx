@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import type { CSSProperties } from "react";
+import { after } from "next/server";
 import { publicReservations as t } from "@/i18n/es-reservas";
 import { bookAction, waitlistAction } from "@/modules/reservations/actions";
 import { getAvailability } from "@/modules/reservations/application/availability";
-import { getReservationConfig, resolvePublicReservationsTenant } from "@/modules/reservations/application/config";
+import { sweepOutboxOpportunistically } from "@/modules/notifications/application/outbox";
+import { getReservationConfig, resolvePublicReservationsTenant, reviewRequestActive } from "@/modules/reservations/application/config";
 import { hitRateLimit } from "@/modules/reservations/application/rate-limit";
 import { findSlot } from "@/modules/reservations/domain/availability";
 import { addDaysToDate, isLocalDate, isLocalTime, localToday } from "@/modules/reservations/domain/time";
 import { BookingForm } from "@/modules/reservations/ui/booking-form";
+import { publicReservationsTheme } from "@/modules/reservations/ui/public-theme";
 
 type Params = { slug: string };
 type Search = { personas?: string; dia?: string; fecha?: string; hora?: string; embed?: string; espera?: string };
@@ -17,15 +19,7 @@ type Search = { personas?: string; dia?: string; fecha?: string; hora?: string; 
 /** La disponibilidad nunca se sirve de una página estática (RES-01). */
 export const dynamic = "force-dynamic";
 
-/** Tema por defecto del comensal, el mismo que la carta (diseño §2). */
-const theme = {
-  "--carta-bg": "#FBFAF6",
-  "--carta-ink": "#2B2118",
-  "--carta-mute": "#5E5246",
-  "--carta-line": "#E6DDCC",
-  "--carta-chip": "#F1E8D6",
-  "--carta-accent": "#C8553D",
-} as CSSProperties;
+const theme = publicReservationsTheme;
 
 const DAYS_SHOWN = 7;
 
@@ -79,6 +73,8 @@ export default async function PublicReservationsPage({ params, searchParams }: {
   const tenant = await resolvePublicReservationsTenant(slug);
   if (!tenant) notFound();
 
+  // PLT-08: la base de datos ya está despierta; un barrido corto del outbox tras responder.
+  after(() => sweepOutboxOpportunistically());
   const config = await getReservationConfig(tenant.tenantId);
   const { venue, rules } = config;
   const now = new Date();
@@ -136,6 +132,7 @@ export default async function PublicReservationsPage({ params, searchParams }: {
               alternativesHref={qs({ personas: String(partySize), dia: pickedDay })}
               policyText={rules.policyText}
               calendarPath={`${base}/calendario`}
+              reviewRequest={reviewRequestActive(config)}
             />
           ) : waitShift && waitTime && partySize && pickedDay ? (
             <BookingForm
@@ -151,6 +148,7 @@ export default async function PublicReservationsPage({ params, searchParams }: {
               policyText={null}
               calendarPath={`${base}/calendario`}
               waitlist={{ times: waitShift.slots.map((x) => x.time) }}
+              reviewRequest={reviewRequestActive(config)}
             />
           ) : (
             <>

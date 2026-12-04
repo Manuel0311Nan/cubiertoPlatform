@@ -14,7 +14,7 @@ const v = es.settings.venue;
 interface FieldSpec {
   name: VenueDetailsField;
   label: string;
-  type: "text" | "tel" | "email";
+  type: "text" | "tel" | "email" | "url";
   /** `section-venue`: son los datos del local, no los de quien rellena el formulario. */
   autoComplete: string;
   required?: boolean;
@@ -33,6 +33,7 @@ const FIELDS: FieldSpec[] = [
   { name: "phone", label: v.phone, type: "tel", autoComplete: "section-venue tel", maxLength: 20, hint: v.phoneHint, error: v.phoneError },
   { name: "whatsappPhone", label: v.whatsappPhone, type: "tel", autoComplete: "off", maxLength: 20, hint: v.whatsappHint, error: v.phoneError },
   { name: "email", label: v.email, type: "email", autoComplete: "section-venue email", maxLength: 254, error: v.emailError },
+  { name: "googleReviewUrl", label: v.googleReviewUrl, type: "url", autoComplete: "off", maxLength: 500, hint: v.googleReviewUrlHint, error: v.googleReviewUrlError },
 ];
 
 /** PLT-04: datos del local. */
@@ -56,7 +57,7 @@ export function VenueDetailsForm({ initial }: { initial: VenueDetailsFormValues 
           const invalid = serverInvalid(field.name);
           const describedBy = [field.hint ? `${field.name}-hint` : null, invalid ? `${field.name}-error` : null].filter(Boolean).join(" ");
           return (
-            <div key={field.name} className={`field flex flex-col gap-1.5 ${field.name === "addressLine" ? "md:col-span-2" : ""}`}>
+            <div key={field.name} className={`field flex flex-col gap-1.5 ${field.name === "addressLine" || field.name === "googleReviewUrl" ? "md:col-span-2" : ""}`}>
               <label htmlFor={field.name} className="text-sm font-[650]">
                 {field.label}
                 {field.required ? <span aria-hidden="true"> *</span> : null}

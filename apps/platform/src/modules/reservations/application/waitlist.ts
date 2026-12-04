@@ -1,11 +1,13 @@
 import { getTenantDb } from "@cubierto/db";
 import { computeAvailability, findSlot, nearestAvailable, type Slot } from "../domain/availability";
-import { generateCancelToken, hashCancelToken } from "../domain/codes";
+import { hashCancelToken } from "../domain/codes";
+import { deriveCancelToken } from "../domain/notices";
 import { durationFor } from "../domain/settings";
 import { toLocal } from "../domain/time";
 import { readReservationConfig } from "./config";
 import { lockDay, uniqueCode, upsertCustomer } from "./create-reservation";
 import { dayBounds, readDay } from "./day";
+import { enqueueReservationNotice, reservationLinkSecret } from "./notices";
 
 /**
  * RES-10 · lista de espera. El comensal se apunta a un turno de un día con su hora preferida
@@ -24,6 +26,8 @@ export interface WaitlistRequest {
   email: string;
   comment: string | null;
   marketingConsent: boolean;
+  /** RES-19: marcó "No quiero recibir el email para dejar mi opinión". */
+  reviewOptOut?: boolean;
   source: "WEB" | "WIDGET";
 }
 
@@ -61,11 +65,12 @@ export async function joinWaitlist(tenantId: string, input: WaitlistRequest, now
     if (waiting > 0) return { ok: false, code: "ALREADY_WAITING" };
 
     const customerId = await upsertCustomer(tx, tenantId, input, now);
+    const code = await uniqueCode(tx);
     const reservation = await tx.reservation.create({
       data: {
         tenantId,
         venueId: venue.id,
-        code: await uniqueCode(tx),
+        code,
         customerId,
         startsAt: slot.startsAt,
         durationMinutes: availability.status === "ok" ? availability.durationMinutes : durationFor(input.partySize, rules.durationByPartySize),
@@ -74,8 +79,8 @@ export async function joinWaitlist(tenantId: string, input: WaitlistRequest, now
         source: input.source,
         customerComment: input.comment,
         shiftId: input.shiftId,
-        // El enlace para cancelar llega con la confirmación (RES-03), que genera el suyo.
-        cancelTokenHash: hashCancelToken(generateCancelToken()),
+        // El enlace para cancelar llega con el email de confirmación (RES-03); el token se deriva del código (RES-06).
+        cancelTokenHash: hashCancelToken(deriveCancelToken(reservationLinkSecret(), tenantId, code)),
       },
       select: { id: true },
     });
@@ -85,7 +90,7 @@ export async function joinWaitlist(tenantId: string, input: WaitlistRequest, now
 }
 
 export type ConfirmWaitlistResult =
-  | { ok: true; notice: "confirmed" }
+  | { ok: true; notice: "confirmed"; noticeEventId: string }
   | { ok: false; code: "NOT_FOUND" | "INVALID_TRANSITION" | "SLOT_UNAVAILABLE" }
   | { ok: false; code: "SLOT_FULL"; alternatives: Slot[] };
 
@@ -150,8 +155,9 @@ export async function confirmFromWaitlist(
           data: { from: "WAITLIST", to: "CONFIRMED", time, ...(forced ? { forced: true } : {}) },
         },
       });
-      // RES-03: aquí se guarda el aviso "confirmada" al comensal en el outbox (enqueueReservationNotice).
-      return { ok: true, notice: "confirmed" };
+      // RES-03: aviso "confirmada" al comensal, en el outbox dentro de esta transacción.
+      const noticeEventId = await enqueueReservationNotice(tx, tenantId, reservationId, "confirmed");
+      return { ok: true, notice: "confirmed", noticeEventId };
     },
     { timeout: 15_000 },
   );

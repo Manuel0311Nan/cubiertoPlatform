@@ -29,3 +29,68 @@ export function actionEmailHtml(content: { title: string; body: string; cta: str
 </body>
 </html>`;
 }
+
+export interface NoticeEmailContent {
+  /** Encima del título, en pequeño: el local que escribe (o "cubierto" en los avisos de la plataforma). */
+  brand: string;
+  title: string;
+  paragraphs: string[];
+  /** Tabla de datos: día, hora, personas… */
+  rows: [label: string, value: string][];
+  cta?: { label: string; url: string; fallback: string };
+  /** Enlaces secundarios, cada uno con su frase delante. */
+  links: { intro: string; label: string; url: string }[];
+  footer: string[];
+}
+
+/** Email de aviso con datos en tabla (reservas, RES-03 a RES-06 y RES-19). Mismo estilo que `actionEmailHtml`. */
+export function noticeEmailHtml(content: NoticeEmailContent): string {
+  const p = (text: string, style = "margin:0 0 16px;font-size:16px;line-height:1.5") => `<p style="${style}">${escapeHtml(text)}</p>`;
+  const rows = content.rows
+    .map(
+      ([label, value]) =>
+        `<tr><td style="padding:6px 16px 6px 0;font-size:14px;color:#4B6158;vertical-align:top">${escapeHtml(label)}</td><td style="padding:6px 0;font-size:16px;font-weight:700;white-space:pre-line">${escapeHtml(value)}</td></tr>`,
+    )
+    .join("");
+  const cta = content.cta
+    ? `<p style="margin:8px 0 16px"><a href="${escapeHtml(content.cta.url)}" style="display:inline-block;background:#E8A317;color:#14281F;font-weight:700;font-size:17px;padding:15px 24px;border-radius:999px;text-decoration:none">${escapeHtml(content.cta.label)}</a></p>
+      <p style="margin:0 0 6px;font-size:13px;line-height:1.4;color:#4B6158">${escapeHtml(content.cta.fallback)}</p>
+      <p style="margin:0 0 24px;font-size:13px;line-height:1.4;word-break:break-all"><a href="${escapeHtml(content.cta.url)}" style="color:#1D4A3A">${escapeHtml(content.cta.url)}</a></p>`
+    : "";
+  const links = content.links
+    .map(
+      (link) =>
+        `<p style="margin:0 0 16px;font-size:15px;line-height:1.5">${escapeHtml(link.intro)} <a href="${escapeHtml(link.url)}" style="color:#1D4A3A;font-weight:700">${escapeHtml(link.label)}</a></p>`,
+    )
+    .join("");
+  return `<!doctype html>
+<html lang="es">
+<body style="margin:0;background:#F7F8F5;font-family:'Bricolage Grotesque',Helvetica,Arial,sans-serif;color:#14281F">
+  <div style="max-width:520px;margin:0 auto;padding:32px 20px">
+    <div style="background:#FFFFFF;border:1px solid #C9D6CF;border-radius:16px;padding:32px">
+      <p style="margin:0 0 24px;font-size:18px;font-weight:800;letter-spacing:-0.02em;color:#1D4A3A">${escapeHtml(content.brand)}</p>
+      <h1 style="margin:0 0 12px;font-size:26px;line-height:1.1;letter-spacing:-0.03em">${escapeHtml(content.title)}</h1>
+      ${content.paragraphs.map((text) => p(text)).join("")}
+      ${rows ? `<table role="presentation" style="border-collapse:collapse;margin:0 0 20px">${rows}</table>` : ""}
+      ${cta}
+      ${links}
+      ${content.footer.map((text) => p(text, "margin:0 0 8px;font-size:13px;line-height:1.4;color:#4B6158")).join("")}
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+/** Versión en texto del mismo aviso, para clientes de correo sin HTML. */
+export function noticeEmailText(content: NoticeEmailContent): string {
+  return [
+    content.title,
+    "",
+    ...content.paragraphs.flatMap((text) => [text, ""]),
+    ...content.rows.map(([label, value]) => `${label}: ${value.replaceAll("\n", ", ")}`),
+    "",
+    ...(content.cta ? [`${content.cta.label}: ${content.cta.url}`, ""] : []),
+    ...content.links.flatMap((link) => [`${link.intro} ${link.label}: ${link.url}`.trim(), ""]),
+    ...content.footer,
+  ].join("\n");
+}

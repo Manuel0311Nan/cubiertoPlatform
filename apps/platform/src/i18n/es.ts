@@ -1,4 +1,5 @@
 import { carta } from "./es-carta";
+import { reservationNotices } from "./es-avisos";
 import { publicReservations, reservationSettings } from "./es-reservas";
 import { customers, reservationsDay } from "./es-sala";
 
@@ -92,6 +93,9 @@ export const es = {
       whatsappHint: "Si lo rellenas, tu carta y tus reservas muestran \"Reservar por WhatsApp\".",
       email: "Email de contacto",
       emailError: "Escribe un email válido, por ejemplo hola@turestaurante.es.",
+      googleReviewUrl: "Enlace para dejar reseña en Google",
+      googleReviewUrlHint: "En tu Perfil de Empresa de Google, pulsa Pedir reseñas y copia el enlace. Sirve para el email de reseña de Ajustes → Reservas.",
+      googleReviewUrlError: "Pega el enlace de Google que empieza por https, por ejemplo https://g.page/r/…",
     },
     hours: {
       title: "Horario",
@@ -633,6 +637,7 @@ export const es = {
   reservationSettings,
   reservationsDay,
   customers,
+  reservationNotices,
   globalError: {
     title: "Algo ha fallado",
     body: "Ha habido un error inesperado. Ya nos ha llegado el aviso. Prueba otra vez y, si sigue pasando, escríbenos a hola@cubierto.site.",

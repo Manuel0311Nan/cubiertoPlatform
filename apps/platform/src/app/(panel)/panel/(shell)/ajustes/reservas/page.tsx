@@ -6,6 +6,7 @@ import { getReservationConfig } from "@/modules/reservations/application/config"
 import { listShiftClosures } from "@/modules/reservations/application/settings";
 import { MAX_PARTY_SIZE } from "@/modules/reservations/domain/settings";
 import { isLocalDate, localToday } from "@/modules/reservations/domain/time";
+import { NoticesForm } from "@/modules/reservations/ui/notices-form";
 import { RulesForm } from "@/modules/reservations/ui/rules-form";
 import { ShiftClosureForm } from "@/modules/reservations/ui/shift-closure-form";
 import { ShiftForm } from "@/modules/reservations/ui/shift-form";
@@ -38,7 +39,7 @@ function Card({ id, title, intro, children }: { id: string; title: string; intro
 
 const hours = (minutes: number) => String(minutes / 60).replace(".", ",");
 
-/** RES-11 · Ajustes → Reservas (D17): turnos, reglas, cierres de un turno y vista previa. */
+/** RES-11 · Ajustes → Reservas (D17): turnos, reglas, avisos (RES-05, RES-19), cierres de un turno y vista previa. */
 export default async function ReservationSettingsPage({ searchParams }: { searchParams: Promise<Search> }) {
   const panel = await requireOwner();
   if (!panel.modules.includes("RESERVATIONS")) {
@@ -127,6 +128,14 @@ export default async function ReservationSettingsPage({ searchParams }: { search
 
       <Card id="rules-title" title={t.rules.title} intro={t.rules.intro}>
         <RulesForm initial={rules} />
+      </Card>
+
+      <Card id="notices-title" title={t.notices.title} intro={t.notices.intro}>
+        <NoticesForm
+          reminderEnabled={config.notices.reminderEnabled}
+          reviewRequestEnabled={config.notices.reviewRequestEnabled}
+          hasReviewUrl={Boolean(config.venue.googleReviewUrl)}
+        />
       </Card>
 
       {config.shifts.length > 0 ? (

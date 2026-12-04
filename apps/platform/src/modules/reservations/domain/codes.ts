@@ -10,11 +10,12 @@ export function generateReservationCode(): string {
   return code;
 }
 
-/** RES-06: token del enlace para cancelar. 32 bytes aleatorios; solo se guarda su hash. */
+/** Token aleatorio que nadie conoce, para reservas sin enlace para cancelar (walk-ins, RES-09). */
 export function generateCancelToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
+/** RES-06: hash del token del enlace para cancelar (el token sale de `deriveCancelToken`, domain/notices). */
 export function hashCancelToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
