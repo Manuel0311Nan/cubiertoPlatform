@@ -1,6 +1,6 @@
 # 02 · Carta digital y QR (`MENU`)
 
-**Estado:** v0.3 · **Fase:** F2 (en curso: editor y página pública hechos el 28/11/2026; agotados en servicio, el 29/11/2026) · **Depende de:** `00-plataforma.md`
+**Estado:** v0.3 · **Fase:** F2 (en curso: editor y página pública hechos el 28/11/2026; agotados en servicio, el 29/11/2026; códigos QR, el 4/12/2026) · **Depende de:** `00-plataforma.md`
 
 ## 1. Objetivo
 
@@ -187,6 +187,17 @@ MENU-04 en `/panel/carta/servicio`. Lo que concreta:
 - **Guardado**: un toque guarda e invalida `tenant:<id>:menu`, así que la carta pública lo muestra en cuanto se vuelve a pedir (muy por debajo de 60 s).
 - **"Reponer todo"** pide confirmación en la propia página y solo cuenta los platos que se ven (no los de cartas o secciones borradas).
 - Sin JavaScript: un botón "Guardar" por plato y la búsqueda por `?q=`. Con varias personas a la vez, la pantalla se actualiza al volver a ella; no hay refresco en directo.
+
+### Implementado: códigos QR (4/12/2026)
+
+MENU-08 en `/panel/carta/qr` (vista D13, pestaña "Códigos QR" de la carta), solo para el `OWNER`. Lo que concreta:
+
+- **Qué códigos**: el general (`/c/<slug>`) y uno por mesa **activa** (`/c/<slug>?t=<qrToken>`). Una mesa desactivada no tiene QR; la pantalla dice cuántas hay y enlaza a Ajustes → Mesas.
+- **Descargas**: cada código en PNG (1.200 px) o SVG; "Descargar todas las imágenes" (ZIP con PNG y SVG de todos) y "Descargar PDF para imprimir": hojas A4 con cuatro tarjetas A6 (2 × 2, para un portacartas de mesa) y líneas de corte. El general va primero.
+- **Tarjeta**: nombre del local, "Escanea para ver la carta", el QR, "Mesa <etiqueta>" (como en la carta pública), "¿Prefieres la carta en papel? Pídenosla." (el QR es opcional, §MENU-10) y la dirección corta (`app.cubierto.site/c/<slug>`) por si el móvil no lee el código.
+- **QR**: negro sobre blanco, corrección de errores M y margen de 4 módulos. Colores y tipografía de Cubierto (Bricolage) mientras no se decida dónde fija cada local los suyos (`diseno/README.md` §2); la vista D13 dice "con los colores y la tipografía de tu web".
+- **Dirección base**: la de `BETTER_AUTH_URL` (`https://app.cubierto.site` en producción). Un QR descargado en una preview apunta a la preview: imprimir solo desde producción.
+- Las descargas son rutas GET del panel con la sesión (no se cachean) y responden 404 a un código de otro local o de una mesa desactivada.
 
 ## 7. Fase 2 (no construir en el MVP)
 

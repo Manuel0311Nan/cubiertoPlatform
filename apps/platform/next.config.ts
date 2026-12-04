@@ -13,6 +13,12 @@ try {
 const nextConfig: NextConfig = {
   // packages/db y packages/ai se usan como código fuente TypeScript.
   transpilePackages: ["@cubierto/db", "@cubierto/ai"],
+  // react-pdf (PDF de los QR, MENU-08) carga sus dependencias en Node, sin pasar por el bundler.
+  serverExternalPackages: ["@react-pdf/renderer"],
+  // Las fuentes de los PDF se leen del disco en tiempo de ejecución (modules/menu/infra/print/fonts.ts).
+  outputFileTracingIncludes: {
+    "/panel/carta/qr/**": ["./node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin*-{400,700}-normal.woff"],
+  },
 };
 
 // Sentry (00-plataforma §9). Los mapas de código solo se suben si hay SENTRY_AUTH_TOKEN (en

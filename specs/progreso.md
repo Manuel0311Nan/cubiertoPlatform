@@ -156,8 +156,15 @@ Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
 - Funciona sin JavaScript (cada plato con su botón "Guardar" y la búsqueda como formulario GET) y, al volver a la pantalla, pide los datos de nuevo por si otra persona ha marcado algo.
 - Sin migración nueva.
 
+#### 4. Códigos QR · MENU-08 (4/12/2026, PR pendiente)
+- **Carta → Códigos QR** (`/panel/carta/qr`, vista D13), solo para el responsable: el QR general y uno por mesa activa, cada uno con su vista previa y descarga en PNG y SVG.
+- **"Descargar PDF para imprimir"**: hojas A4 con cuatro tarjetas A6 (nombre del local, "Escanea para ver la carta", QR, mesa y dirección corta). **"Descargar todas las imágenes"**: ZIP con todos en PNG y SVG.
+- En Ajustes → Mesas, el aviso "llegan con la carta" pasa a enlazar a los QR.
+- Dependencias nuevas: `qrcode` (dibujo del QR y PNG), `@react-pdf/renderer` (PDF, también para la carta en papel de MENU-10) y `@fontsource/bricolage-grotesque` (Bricolage en archivos estáticos: react-pdf no lee la fuente variable). El ZIP se escribe a mano (sin compresión, con `zlib.crc32`).
+- Sin migración nueva.
+
 ### Siguiente en F2
-1. Códigos QR y carta en papel (MENU-08, MENU-10). ← siguiente
+1. Carta en papel (MENU-10). ← siguiente
 2. Fotos de los platos (almacén decidido: Cloudflare R2; faltan la cuenta y las claves).
 3. Traducción con IA y su revisión (MENU-07).
 4. Página mínima del local (WEB-16).

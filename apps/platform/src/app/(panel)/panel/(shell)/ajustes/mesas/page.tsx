@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { es } from "@/i18n/es";
+import { QR_PATH } from "@/modules/menu/domain/menu";
 import { requireOwner } from "@/modules/tenancy/panel";
 import { getTable, listTables, type TableRow } from "@/modules/venue/application/tables";
 import { qrFingerprint, TABLES_PATH } from "@/modules/venue/domain/tables";
@@ -135,7 +136,12 @@ export default async function TablesPage({ searchParams }: { searchParams: Promi
             ))}
           </ul>
         )}
-        <p className="text-[0.8125rem] text-mute">{t.printLater}</p>
+        <p className="text-[0.8125rem] text-mute">
+          {t.printLater}{" "}
+          <Link href={QR_PATH} className="link">
+            {t.printLink}
+          </Link>
+        </p>
       </section>
     </div>
   );
