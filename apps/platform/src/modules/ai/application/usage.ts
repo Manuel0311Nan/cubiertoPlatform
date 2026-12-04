@@ -1,5 +1,6 @@
 import { getSystemDb, getTenantDb } from "@cubierto/db";
 import { DEFAULT_MONTHLY_BUDGET_MICROS, monthStart, nextMonthStart, readGlobalBudgetMicros } from "../domain/budget";
+import { OUTSIDE_TENANT_BUDGET_TASK_IDS } from "../tasks/budget";
 import { globalSpentMicros } from "./run-ai-task";
 
 /** AI-03: lo usado este mes frente a lo incluido. Para el panel del local cuando se decida mostrarlo (04-ia.md §8). */
@@ -7,7 +8,12 @@ export async function getTenantAiUsage(tenantId: string, now = new Date()) {
   const db = getTenantDb(tenantId);
   const [settings, spent] = await Promise.all([
     db.aiSettings.findUnique({ where: { tenantId } }),
-    db.aiUsage.aggregate({ where: { createdAt: { gte: monthStart(now) } }, _sum: { costMicros: true }, _count: true }),
+    // Como el presupuesto (AI-04): sin lo que paga Cubierto (MENU-11).
+    db.aiUsage.aggregate({
+      where: { createdAt: { gte: monthStart(now) }, taskId: { notIn: [...OUTSIDE_TENANT_BUDGET_TASK_IDS] } },
+      _sum: { costMicros: true },
+      _count: true,
+    }),
   ]);
   return {
     enabled: settings?.enabled ?? true,

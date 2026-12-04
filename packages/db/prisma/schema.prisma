@@ -125,6 +125,7 @@ model Tenant {
   menuSections   MenuSection[]
   menuItems      MenuItem[]
   menuSettings   MenuSettings?
+  menuImports    MenuImport[]
 }
 
 model User {
@@ -544,31 +545,64 @@ model MenuSection {
 
 /// MENU-03: un plato o bebida
 model MenuItem {
-  id          String     @id @default(cuid())
-  tenantId    String
-  sectionId   String
-  name        String
+  id                 String     @id @default(cuid())
+  tenantId           String
+  sectionId          String
+  name               String
   /// ≤ 300 caracteres
-  description String?
+  description        String?
   /// Hasta 4 precios en céntimos: [{ label: "Copa" | null, priceCents: 350 }]. Vacío = sin precio (con nota) o incluido en el menú
-  prices      Json       @default("[]")
+  prices             Json       @default("[]")
   /// "S/M", "por persona", "según mercado"
-  priceNote   String?
-  allergens   Allergen[] @default([])
+  priceNote          String?
+  allergens          Allergen[] @default([])
   /// Trazas ("puede contener")
-  mayContain  Allergen[] @default([])
-  tags        MenuTag[]  @default([])
+  mayContain         Allergen[] @default([])
+  tags               MenuTag[]  @default([])
   /// false = "Agotado" (MENU-04): se muestra, no se oculta
-  isAvailable Boolean    @default(true)
-  position    Int
-  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
-  deletedAt   DateTime?  @db.Timestamptz(3)
+  isAvailable        Boolean    @default(true)
+  /// MENU-11: plato importado de una foto o un PDF que el OWNER aún no ha revisado. Con alguno, la carta no se publica
+  needsReview        Boolean    @default(false)
+  /// MENU-11: alérgenos que sugiere la IA. Nunca se copian solos a `allergens` (CLAUDE.md §11)
+  suggestedAllergens Allergen[] @default([])
+  position           Int
+  createdAt          DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @db.Timestamptz(3)
+  deletedAt          DateTime?  @db.Timestamptz(3)
 
   tenant  Tenant      @relation(fields: [tenantId], references: [id])
   section MenuSection @relation(fields: [sectionId, tenantId], references: [id, tenantId])
 
   @@index([tenantId, sectionId])
+}
+
+/// MENU-11: una importación de la carta desde fotos o un PDF. Los archivos no se guardan nunca:
+/// solo el estado, el progreso y las cartas que ha creado
+model MenuImport {
+  id          String           @id @default(cuid())
+  tenantId    String
+  status      MenuImportStatus @default(RUNNING)
+  /// Partes que se leen (una foto o unas páginas del PDF) y cuántas van
+  partsTotal  Int
+  partsDone   Int              @default(0)
+  /// Cartas creadas (sin publicar), en orden
+  menuIds     String[]         @default([])
+  itemCount   Int              @default(0)
+  /// Código del fallo (AI_BUDGET_EXCEEDED, NOTHING_FOUND…), sin datos del local
+  error       String?
+  createdById String?
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  finishedAt  DateTime?        @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, createdAt])
+}
+
+enum MenuImportStatus {
+  RUNNING
+  DONE
+  FAILED
 }
 
 /// Ajustes de la carta del local. Sin fila = valores por defecto

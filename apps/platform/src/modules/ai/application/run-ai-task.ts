@@ -9,6 +9,7 @@ import {
   type GlobalAiState,
   type TenantAiState,
 } from "../domain/budget";
+import { OUTSIDE_TENANT_BUDGET_TASK_IDS } from "../tasks/budget";
 import { recordGlobalBudgetWarnings } from "./global-budget";
 
 /**
@@ -41,7 +42,11 @@ async function tenantState(tenantId: string, now: Date): Promise<TenantAiState> 
   const db = getTenantDb(tenantId);
   const [settings, spent, callsLastMinute] = await Promise.all([
     db.aiSettings.findUnique({ where: { tenantId } }),
-    db.aiUsage.aggregate({ where: { createdAt: { gte: monthStart(now) } }, _sum: { costMicros: true } }),
+    // MENU-11: lo que paga Cubierto (`tenantBudget: false`) no gasta el presupuesto del local.
+    db.aiUsage.aggregate({
+      where: { createdAt: { gte: monthStart(now) }, taskId: { notIn: [...OUTSIDE_TENANT_BUDGET_TASK_IDS] } },
+      _sum: { costMicros: true },
+    }),
     db.aiUsage.count({ where: { createdAt: { gt: new Date(now.getTime() - MINUTE_MS) } } }),
   ]);
   return {

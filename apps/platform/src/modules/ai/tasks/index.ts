@@ -1,4 +1,5 @@
 import type { AiTask } from "@cubierto/ai";
+import { menuImportV1 } from "./menu-import/v1";
 import { menuTranslateV1 } from "./menu-translate/v1";
 import { systemPingV1 } from "./system-ping/v1";
 
@@ -8,6 +9,7 @@ import { systemPingV1 } from "./system-ping/v1";
  * Los trabajos en segundo plano (AI-05) buscan aquí la tarea por su id.
  */
 export const AI_TASKS = {
+  [menuImportV1.id]: menuImportV1,
   [menuTranslateV1.id]: menuTranslateV1,
   [systemPingV1.id]: systemPingV1,
 } as const;

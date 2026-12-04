@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { es } from "@/i18n/es";
 import { listMenus } from "@/modules/menu/application/editor";
+import Link from "next/link";
 import { menuFormValues, menuPath, SERVICE_PATH } from "@/modules/menu/domain/menu";
+import { IMPORT_PATH } from "@/modules/menu/domain/menu-import";
 import { MenuForm } from "@/modules/menu/ui/menu-form";
 import { requirePanel } from "@/modules/tenancy/panel";
 import { Alert } from "@/ui/forms/field-error";
@@ -38,6 +40,14 @@ export default async function MenuHome({ searchParams }: { searchParams: Promise
         <div>
           <h2 className="text-[1.5rem] font-[750] tracking-[-0.02em]">{t.emptyTitle}</h2>
           <p className="max-w-[60ch] text-mute">{t.emptyBody}</p>
+        </div>
+        {/* MENU-11: lo más rápido para un local nuevo es leer la carta de papel. */}
+        <div className="flex flex-col gap-2 rounded-2xl border-2 border-saffron bg-white p-4 md:p-5">
+          <h3 className="text-[1.25rem] font-[750] tracking-[-0.02em]">{es.menu.import.title}</h3>
+          <p className="max-w-[60ch] text-mute">{es.menu.import.intro}</p>
+          <Link href={IMPORT_PATH} className="btn btn-primary self-start">
+            {t.importLink}
+          </Link>
         </div>
         <div className="rounded-2xl border border-line bg-white p-4 md:p-5">
           <MenuForm menuId={null} initial={{ ...menuFormValues(), name: es.menu.types.A_LA_CARTE.name }} cancelHref="/panel" />

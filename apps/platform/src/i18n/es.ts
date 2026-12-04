@@ -405,8 +405,22 @@ export const es = {
         sectionDeleted: "Sección quitada.",
         itemSaved: "Plato guardado.",
         itemDeleted: "Plato quitado de la carta.",
+        imported: "Carta creada desde tus fotos. Está sin publicar: revisa cada plato y publícala cuando esté lista.",
       },
       notFound: "Esa carta, sección o plato ya no existe.",
+      // MENU-11
+      importLink: "Crear desde foto o PDF",
+      toReview: "Por revisar",
+      allergensToReview: "Alérgenos sin revisar",
+      reviewBanner: (n: number) =>
+        n === 1
+          ? "Queda 1 plato por revisar. Ábrelo, comprueba el precio y los alérgenos y guárdalo."
+          : `Quedan ${n} platos por revisar. Abre cada uno, comprueba el precio y los alérgenos y guárdalo.`,
+      reviewFirst: "Revisar el primero",
+      needsReview: (n: number) =>
+        n === 1
+          ? "No se puede publicar todavía: queda 1 plato leído de tus fotos sin revisar."
+          : `No se puede publicar todavía: quedan ${n} platos leídos de tus fotos sin revisar.`,
     },
     menuForm: {
       newTitle: "Nueva carta",
@@ -527,6 +541,47 @@ export const es = {
         paper: "¿Prefieres la carta en papel? Pídenosla.",
       },
     },
+    // MENU-11: crear la carta desde fotos o un PDF
+    import: {
+      metaTitle: "Crear la carta desde foto o PDF · Cubierto",
+      title: "Crea tu carta desde una foto o un PDF",
+      intro: "Haz fotos a tu carta de papel, o sube el PDF que ya tienes, y la leemos por ti. Sale como borrador: revisas cada plato y la publicas cuando esté bien.",
+      filesLabel: "Fotos o PDF de tu carta",
+      filesHint: "Hasta 8 fotos (JPG, PNG o WebP) o un PDF de hasta 10 páginas. Una foto por página, de frente y con buena luz.",
+      privacy: "Las fotos no se guardan: se leen y se descartan.",
+      preparing: "Preparando las fotos…",
+      prepared: (n: number) => (n === 1 ? "1 archivo listo para leer." : `${n} archivos listos para leer.`),
+      submit: "Leer mi carta",
+      submitting: "Subiendo…",
+      cancel: "Volver a la carta",
+      errors: {
+        NO_FILES: "Elige al menos una foto o un PDF.",
+        TOO_MANY_IMAGES: "Son demasiadas fotos: sube hasta 8 a la vez.",
+        MIXED: "Sube fotos o un PDF, pero no las dos cosas a la vez.",
+        TOO_MANY_PDFS: "Sube un solo PDF cada vez.",
+        UNSUPPORTED_TYPE: "Solo podemos leer fotos JPG, PNG o WebP, o un PDF.",
+        TOO_LARGE: "Los archivos pesan demasiado (más de 4 MB en total). Sube menos fotos o un PDF más ligero.",
+        TOO_MANY_PAGES: "El PDF tiene más de 10 páginas. Sube solo las de la carta.",
+        DAILY_LIMIT: "Hoy ya has creado 5 cartas desde fotos. Vuelve a intentarlo mañana o crea la carta a mano.",
+      },
+      progressTitle: "Leyendo tu carta",
+      progressLabel: "Progreso de la lectura",
+      progress: (done: number, total: number) => `Leída ${done} de ${total} ${total === 1 ? "parte" : "partes"}.`,
+      progressHint: "Suele tardar menos de un minuto. Esta página se actualiza sola.",
+      refresh: "Actualizar",
+      failedTitle: "No hemos podido leer tu carta",
+      failures: {
+        NOTHING_FOUND: "No vemos platos en lo que has subido. Haz las fotos más de cerca, de frente y con luz.",
+        AI_DISABLED: "Ahora no podemos leer cartas. Créala a mano o vuelve a intentarlo más tarde.",
+        AI_BUDGET_EXCEEDED: "Ahora no podemos leer cartas. Créala a mano o vuelve a intentarlo mañana.",
+        AI_RATE_LIMITED: "Has hecho muchas lecturas seguidas. Espera un minuto y vuelve a subir las fotos.",
+        TIMEOUT: "La lectura se ha quedado a medias. Vuelve a subir las fotos.",
+        other: "Algo ha fallado al leer la carta. Vuelve a subir las fotos.",
+      },
+      retry: "Volver a subir",
+      createByHand: "Crearla a mano",
+      defaultSection: "Platos",
+    },
     itemForm: {
       newTitle: (section: string) => `Nuevo plato en ${section}`,
       editTitle: "Editar plato",
@@ -551,6 +606,11 @@ export const es = {
       priceNoteHint: "Opcional: \"Según mercado\", \"por persona\", \"S/M\".",
       allergens: "Alérgenos",
       allergensHint: "Los alérgenos los marcas tú. La IA nunca los rellena.",
+      // MENU-11
+      reviewHint: "Plato leído de tus fotos. Comprueba el nombre, el precio y los alérgenos y guárdalo: así queda revisado.",
+      suggestedTitle: "Alérgenos que sugiere la IA",
+      suggested: (names: string) => `Por el nombre o la carta, podría llevar: ${names}. Compruébalo con tu cocina antes de marcarlos.`,
+      applySuggested: "Marcar estos",
       noAllergensConfirm: "Este plato no contiene ninguno de los 14 alérgenos",
       noAllergensError: "Marca sus alérgenos o confirma que no contiene ninguno.",
       mayContain: "Puede contener trazas de…",

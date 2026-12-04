@@ -243,6 +243,15 @@ MENU-10 en el editor de cada carta ("Imprimir carta": A4 o A5), solo para el `OW
 - **Aviso tras cambiar precios**: al guardar un plato con otros precios o nota de precio, o un menú del día con otro precio, el editor muestra "Has cambiado precios: imprime la carta en papel actualizada" con los enlaces A4 y A5 (solo si la carta está publicada). No se guarda nada: el aviso sale una vez, tras guardar.
 - Una carta por PDF. Colores y tipografía de Cubierto, como los QR (MENU-08).
 
+### Implementado: crear la carta desde foto o PDF (4/12/2026)
+
+MENU-11 en `/panel/carta/importar`, tal como se describe arriba. Lo que concreta:
+
+- **Las partes se juntan en orden:** una página sin título de carta o de sección continúa la última; una carta o sección con el mismo nombre (sin tildes ni mayúsculas) se suma a la que ya existe. Un menú del día sin precio legible se crea como carta normal.
+- **Si una parte falla, falla todo** y no se crea nada: una carta con páginas de menos no se notaría al revisar.
+- **En el editor**, los platos importados llevan "Por revisar" y "Alérgenos sin revisar" (no "Sin alérgenos declarados"); la confirmación de "sin alérgenos" de MENU-05 no viene marcada.
+- **Sin JavaScript** funciona igual: las fotos se suben sin reducir, el progreso se recarga con `<meta http-equiv="refresh">` y "Marcar estos" no aparece (los alérgenos se marcan a mano).
+
 ## 7. Fase 2 (no construir en el MVP)
 
 Para que el modelo no lo impida: pedidos en mesa usarán `Table.qrToken` para saber la mesa, un `Order` con líneas que referencian `MenuItem` y copian nombre y precio en el momento del pedido, una pantalla de sala/cocina en tablet y pago opcional con Stripe Checkout. No crear tablas ni rutas de esto ahora.

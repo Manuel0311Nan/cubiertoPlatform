@@ -27,6 +27,7 @@ export const TENANT_SCOPED_MODELS = [
   "MenuSection",
   "MenuItem",
   "MenuSettings",
+  "MenuImport",
 ] as const satisfies readonly Prisma.ModelName[];
 
 export type TenantScopedModel = (typeof TENANT_SCOPED_MODELS)[number];

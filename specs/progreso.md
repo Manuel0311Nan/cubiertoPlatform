@@ -1,6 +1,6 @@
 # Progreso de la plataforma
 
-**Última actualización:** 28/11/2026 (F2: carta pública)
+**Última actualización:** 4/12/2026 (F2: carta desde foto o PDF)
 
 Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se han tomado por el camino. Se actualiza en cada PR que añada o cambie funcionalidad (CLAUDE.md §9).
 
@@ -169,11 +169,21 @@ Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
 - Tras cambiar precios, aviso "Has cambiado precios: imprime la carta en papel actualizada" con los enlaces para imprimir.
 - Sin migración nueva ni dependencias nuevas (usa las de MENU-08).
 
+#### 6. Crear la carta desde una foto o un PDF · MENU-11 (4/12/2026, PR pendiente)
+- **"Crear desde foto o PDF"** en las pestañas de la carta y en la pantalla vacía de un local sin cartas (`/panel/carta/importar`), solo para el responsable.
+- Hasta 8 fotos o un PDF de hasta 10 páginas (4 MB en total). Con JavaScript, las fotos se reducen en el móvil a 2.000 px antes de subirlas; sin él, se suben tal cual.
+- **Las fotos no se guardan:** viven en la memoria de la función mientras se leen (`after()`) y se descartan. `MenuImport` guarda solo estado, progreso y cartas creadas; si la función muere, a los 10 minutos cuenta como fallida.
+- **Tarea de IA `menu.import` v1** (Sonnet 5.5, 90 s por llamada): una llamada por foto o por cada 2 páginas del PDF, 3 a la vez. Primera tarea con archivos: `packages/ai` acepta imágenes y PDF en el prompt (`AiFile`) y un tiempo máximo por tarea. Fuera del presupuesto mensual del local (`tenantBudget: false`), dentro del tope global. 6 evals con cartas inventadas en `fixtures/`.
+- **Juntar las partes:** una página sin títulos continúa la última carta y sección; la misma carta o sección en otra foto se junta (sin tildes ni mayúsculas). Los precios pasan por el validador del editor; lo ilegible ("S/M", "consultar") queda como nota.
+- **Resultado:** cartas nuevas sin publicar y cada plato `needsReview`. Alérgenos **solo sugeridos** (`suggestedAllergens`): la ficha los enseña con "Marcar estos" y nunca se guardan solos. Guardar la ficha revisa el plato; una carta con platos sin revisar no se publica y el editor dice cuántos quedan y lleva al primero.
+- Pantalla de progreso con `<progress>` que se recarga sola cada 3 s (también sin JavaScript); los fallos dicen qué hacer ("Volver a subir" o "Crearla a mano"). Como mucho 5 importaciones al día por local.
+- Migración `20261204120000_menu_import` (`MenuItem.needsReview`, `MenuItem.suggestedAllergens`, `MenuImport` con RLS). Límite del cuerpo de las Server Actions a 4,5 MB.
+- **Falta para usarla con clientes:** `ANTHROPIC_API_KEY` en producción, pasar `pnpm ai:eval menu.import` contra el modelo real y revisar las condiciones de datos de Anthropic (AI-07).
+
 ### Siguiente en F2
-1. Crear la carta desde una foto o un PDF (MENU-11, añadida el 4/12/2026). ← siguiente
-2. Fotos de los platos (almacén decidido: Cloudflare R2; faltan la cuenta y las claves).
-3. Traducción con IA y su revisión (MENU-07).
-4. Página mínima del local (WEB-16).
+1. Fotos de los platos (almacén decidido: Cloudflare R2; faltan la cuenta y las claves). ← siguiente
+2. Traducción con IA y su revisión (MENU-07).
+3. Página mínima del local (WEB-16).
 
 ## F3 · Reservas · pendiente
 RES-12 (sin overbooking) primero; después reservar desde la web y el widget, emails, cancelación por enlace, vista del día, plano de sala, clientes, lista de espera y WhatsApp. Aquí llegan el barrido del outbox desde el panel, el cron diario y los recordatorios, el email de reseña (RES-19) y la confirmación y el recordatorio por WhatsApp (RES-20, necesita el VPS con n8n).

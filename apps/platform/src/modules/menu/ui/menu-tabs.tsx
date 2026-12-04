@@ -2,11 +2,12 @@ import Link from "next/link";
 import { es } from "@/i18n/es";
 import type { MenuSummary } from "../application/editor";
 import { MENU_PATH, menuPath, QR_PATH } from "../domain/menu";
+import { IMPORT_PATH } from "../domain/menu-import";
 
 const t = es.menu.editor;
 
 /** Vista D11: una pestaña por carta, "Nueva carta" y "Códigos QR" (D13). Enlaces a páginas, con la actual marcada. */
-export function MenuTabs({ menus, currentId }: { menus: MenuSummary[]; currentId: string | "new" | "qr" }) {
+export function MenuTabs({ menus, currentId }: { menus: MenuSummary[]; currentId: string | "new" | "qr" | "import" }) {
   return (
     <nav aria-label={t.menusLabel} className="border-b border-line">
       <ul className="flex gap-1 overflow-x-auto">
@@ -18,6 +19,11 @@ export function MenuTabs({ menus, currentId }: { menus: MenuSummary[]; currentId
             </Link>
           </li>
         ))}
+        <li>
+          <Link href={IMPORT_PATH} aria-current={currentId === "import" ? "page" : undefined} className="settings-tab whitespace-nowrap">
+            + {t.importLink}
+          </Link>
+        </li>
         <li>
           <Link href={`${MENU_PATH}/nueva`} aria-current={currentId === "new" ? "page" : undefined} className="settings-tab whitespace-nowrap">
             + {t.newMenu}

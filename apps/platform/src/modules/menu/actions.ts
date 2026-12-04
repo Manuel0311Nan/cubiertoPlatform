@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath, revalidateTag } from "next/cache";
+import { after } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { es } from "@/i18n/es";
 import { requireModule } from "@/modules/tenancy/panel";
@@ -25,9 +26,11 @@ import {
   updateSection,
   type Direction,
 } from "./application/editor";
+import { runMenuImport, startMenuImport, type ImportFile } from "./application/menu-import";
 import { restockAll } from "./application/service";
 import { menuCacheTag } from "./domain/cache";
 import { itemPricesChanged } from "./domain/paper-menu";
+import { checkUpload, importPath, type ImportMediaType, type UploadError } from "./domain/menu-import";
 import {
   LIMITS,
   MENU_PATH,
@@ -48,10 +51,14 @@ import {
  * El local sale siempre de la sesión; los ids del formulario solo eligen filas de ese local.
  */
 
-async function requireMenuEditor() {
+async function requireMenuEditorPanel() {
   const panel = await requireModule("MENU");
   if (panel.membership.role !== "OWNER") notFound();
-  return panel.membership.tenantId;
+  return panel;
+}
+
+async function requireMenuEditor() {
+  return (await requireMenuEditorPanel()).membership.tenantId;
 }
 
 /** Carta pública (MENU-03: se ve en < 60 s) y páginas del editor. */
@@ -108,9 +115,10 @@ export async function setMenuPublishedAction(formData: FormData) {
   const tenantId = await requireMenuEditor();
   const id = text(formData, "id");
   const publish = formData.get("published") === "true";
-  const ok = await setMenuPublished(tenantId, id, publish);
+  const result = await setMenuPublished(tenantId, id, publish);
   refresh(tenantId, id);
-  redirect(ok ? `${menuPath(id)}?aviso=${publish ? "published" : "unpublished"}` : `${MENU_PATH}?error=notFound`);
+  if (!result.ok && result.code === "NEEDS_REVIEW") redirect(`${menuPath(id)}?error=needsReview&n=${result.count}`);
+  redirect(result.ok ? `${menuPath(id)}?aviso=${publish ? "published" : "unpublished"}` : `${MENU_PATH}?error=notFound`);
 }
 
 export async function duplicateMenuAction(formData: FormData) {
@@ -251,4 +259,35 @@ export async function restockAllAction() {
   const count = await restockAll(tenantId);
   refresh(tenantId);
   redirect(`${SERVICE_PATH}?aviso=restocked&n=${count}`);
+}
+
+// ─── Crear desde foto o PDF (MENU-11) ──────────────────────────────────────────
+
+export type ImportFormState = { status: "idle" } | { status: "error"; code: UploadError | "DAILY_LIMIT" | "TOO_MANY_PAGES" };
+
+/**
+ * Recibe las fotos o el PDF, comprueba el límite del día y lanza la lectura después de responder
+ * (`after()`), con los archivos en memoria: nunca se guardan (MENU-11). Lleva a la pantalla de progreso.
+ */
+export async function startMenuImportAction(_previous: ImportFormState, formData: FormData): Promise<ImportFormState> {
+  const panel = await requireMenuEditorPanel();
+  const tenantId = panel.membership.tenantId;
+  const uploads = formData.getAll("files").filter((value): value is File => value instanceof File);
+  const problem = checkUpload(uploads.map((file) => ({ name: file.name, type: file.type, size: file.size })));
+  if (problem) return { status: "error", code: problem };
+
+  const files: ImportFile[] = await Promise.all(
+    uploads
+      .filter((file) => file.size > 0)
+      .map(async (file) => ({ data: new Uint8Array(await file.arrayBuffer()), mediaType: file.type as ImportMediaType })),
+  );
+  const started = await startMenuImport(tenantId, panel.user.id, files);
+  if (!started.ok) return { status: "error", code: started.code };
+
+  const names = { menu: es.menu.types.A_LA_CARTE.name, section: es.menu.import.defaultSection };
+  after(async () => {
+    const status = await runMenuImport(tenantId, started.importId, files, started.parts, { names });
+    if (status === "DONE") revalidatePath(MENU_PATH, "layout");
+  });
+  redirect(importPath(started.importId));
 }

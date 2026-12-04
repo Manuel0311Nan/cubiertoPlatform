@@ -211,7 +211,7 @@ export function parseItemForm(values: ItemFormValues, menuType: MenuTypeKey): { 
   };
 }
 
-export function itemFormValues(item?: ItemInput): ItemFormValues {
+export function itemFormValues(item?: ItemInput & { needsReview?: boolean }): ItemFormValues {
   return {
     name: item?.name ?? "",
     description: item?.description ?? "",
@@ -221,7 +221,7 @@ export function itemFormValues(item?: ItemInput): ItemFormValues {
     mayContain: item?.mayContain ?? [],
     tags: item?.tags ?? [],
     soldOut: item ? !item.isAvailable : false,
-    // Un plato ya guardado sin alérgenos ya se confirmó al guardarlo.
-    noAllergensConfirmed: item ? item.allergens.length === 0 : false,
+    // Un plato ya guardado sin alérgenos ya se confirmó al guardarlo; uno importado (MENU-11), no.
+    noAllergensConfirmed: item && !item.needsReview ? item.allergens.length === 0 : false,
   };
 }
