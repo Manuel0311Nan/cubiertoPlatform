@@ -24,10 +24,12 @@ import {
   updateSection,
   type Direction,
 } from "./application/editor";
+import { restockAll } from "./application/service";
 import { menuCacheTag } from "./domain/cache";
 import {
   LIMITS,
   MENU_PATH,
+  SERVICE_PATH,
   menuPath,
   parseItemForm,
   parseMenuForm,
@@ -40,7 +42,7 @@ import {
 
 /**
  * MENU-02, MENU-03, MENU-06: acciones del editor de la carta. Hace falta el módulo MENU
- * (CLAUDE.md §6.4) y ser OWNER: el personal solo marca agotados (00-plataforma §3, MENU-04).
+ * (CLAUDE.md §6.4) y ser OWNER; el personal solo marca agotados (00-plataforma §3, MENU-04, al final).
  * El local sale siempre de la sesión; los ids del formulario solo eligen filas de ese local.
  */
 
@@ -218,4 +220,27 @@ export async function setItemAvailableAction(formData: FormData) {
   const tenantId = await requireMenuEditor();
   await setItemAvailable(tenantId, text(formData, "id"), formData.get("available") === "true");
   refresh(tenantId, text(formData, "menuId"));
+}
+
+// ─── Servicio (MENU-04) ────────────────────────────────────────────────────────
+
+/** Agotados en servicio: OWNER y STAFF con el módulo MENU (00-plataforma §3). */
+async function requireMenuService() {
+  const panel = await requireModule("MENU");
+  return panel.membership.tenantId;
+}
+
+/** MENU-04: un toque y se guarda. `available` llega como la casilla: "true" si está marcada. */
+export async function setServiceAvailableAction(formData: FormData) {
+  const tenantId = await requireMenuService();
+  await setItemAvailable(tenantId, text(formData, "id"), formData.get("available") === "true");
+  refresh(tenantId);
+}
+
+/** MENU-04: "Reponer todo" al terminar el servicio. */
+export async function restockAllAction() {
+  const tenantId = await requireMenuService();
+  const count = await restockAll(tenantId);
+  refresh(tenantId);
+  redirect(`${SERVICE_PATH}?aviso=restocked&n=${count}`);
 }

@@ -128,7 +128,7 @@ Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
 ### Hecho
 
 #### 1. Editor de la carta · MENU-02, MENU-03, MENU-05, MENU-06 (28/11/2026, PR pendiente)
-- **Carta** en el panel (`/panel/carta`, vista D11), solo para el responsable. El personal ve un aviso: su pantalla de agotados llega con MENU-04.
+- **Carta** en el panel (`/panel/carta`, vista D11), solo para el responsable. El personal va a su pantalla de agotados (MENU-04).
 - **Varias cartas por local** como pestañas ("Carta", "Menú del día", "Bebidas"…): crear, ajustes, publicar / dejar de publicar, duplicar (con secciones y platos, sin publicar), ordenar y eliminar con confirmación.
 - **Menú del día**: precio cerrado y horario (hasta 3 franjas de días y horas en la hora del local).
 - **Secciones** con nombre y nota ("Elige uno"): añadir, editar, ordenar y quitar (con sus platos).
@@ -149,12 +149,18 @@ Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
 - **Imagen al compartir** el enlace (WhatsApp, redes), con el nombre del local. La carta se puede indexar en buscadores.
 - En el editor, botón **"Ver como cliente"**.
 
+#### 3. Agotados en servicio · MENU-04 (29/11/2026, PR pendiente)
+- **`/panel/carta/servicio`** para el personal y el responsable (el personal entra aquí al tocar "Carta"; el responsable, con el botón "Agotados en servicio" del editor). Pensada para el móvil durante el servicio.
+- **Un interruptor por plato**, agrupado por carta y sección (las publicadas primero): un toque y se guarda, y se ve al momento. La carta pública lo muestra como "Agotado hoy" en cuanto se guarda (se invalida su caché).
+- **Contador** de platos agotados, **buscador** por nombre y **"Reponer todo"** con confirmación, que vuelve a dejar disponible todo lo agotado y dice cuántos platos ha repuesto.
+- Funciona sin JavaScript (cada plato con su botón "Guardar" y la búsqueda como formulario GET) y, al volver a la pantalla, pide los datos de nuevo por si otra persona ha marcado algo.
+- Sin migración nueva.
+
 ### Siguiente en F2
-1. Agotados en servicio para el personal (MENU-04). ← siguiente
-2. Códigos QR y carta en papel (MENU-08, MENU-10).
-3. Fotos de los platos.
-4. Traducción con IA y su revisión (MENU-07).
-5. Página mínima del local (WEB-16).
+1. Códigos QR y carta en papel (MENU-08, MENU-10). ← siguiente
+2. Fotos de los platos (almacén decidido: Cloudflare R2; faltan la cuenta y las claves).
+3. Traducción con IA y su revisión (MENU-07).
+4. Página mínima del local (WEB-16).
 
 ## F3 · Reservas · pendiente
 RES-12 (sin overbooking) primero; después reservar desde la web y el widget, emails, cancelación por enlace, vista del día, plano de sala, clientes, lista de espera y WhatsApp. Aquí llegan el barrido del outbox desde el panel, el cron diario y los recordatorios.

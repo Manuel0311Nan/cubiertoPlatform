@@ -56,7 +56,7 @@ Antes de contratar, comprobar el precio vigente de cada plan.
 | Programa de facturación Veri\*factu | Registrar las facturas (BILL-13) | — | Antes del 1/7/2027 | Por decidir con el gestor |
 | Sentry | Errores con `tenantId` | Gratuito al empezar | F0 | Integrado (27/11/2026); falta crear la cuenta y poner el DSN en Vercel |
 | Anthropic (API) | IA: traducción de la carta y tareas futuras | Pago por uso, con presupuesto | F2 (en F0, simulador) | Pendiente |
-| Almacén de imágenes | Fotos de carta y web | Vercel Blob o Cloudflare R2 | F1 | Por decidir |
+| Almacén de imágenes | Fotos de carta y web | Cloudflare R2: gratis hasta 10 GB y sin coste por descarga | F2 (fotos de los platos) | **Decidido (29/11/2026): R2**, por ser compatible con S3: se puede seguir usando o mover a un almacén S3 propio si la plataforma pasa al VPS. En la base de datos se guarda la clave de cada foto, no la URL, y se sirven desde un subdominio propio (p. ej. `img.cubierto.site`). Falta crear la cuenta, el bucket y las claves |
 | Umami | Analítica sin cookies de las webs de locales y del informe mensual de visitas (`modulos/01-webs.md`); también la web comercial | Cloud gratuito para la web comercial; para los locales, **autoalojado en el VPS** (sin límite de webs, API para el alta automática) o Cloud Pro | Ya (web comercial) · F1 (locales) | Plan gratuito de Umami Cloud abierto, región de la UE. Decidir dónde van las webs de los locales antes de F1 |
 | VPS Hostinger con Coolify | n8n, Umami, web comercial y, a largo plazo, la plataforma (`anexos/alojamiento-vps.md`) | KVM 2, Fráncfort, plantilla de Coolify | Plan en `anexos/plan-vps-hostinger.md` | **Sin contratar.** El VPS de n8n no llegó a crearse |
 | n8n | Informes y automatizaciones (WhatsApp, recordatorios) | Autoalojado en el VPS | F0 | Pendiente del VPS. El formulario de la web comercial ya no lo usa: va por una función y Resend |
@@ -83,7 +83,7 @@ Lista de partida; se completa en cada PR que añada una.
 | `N8N_WEBHOOK_URL` | Avisos y automatizaciones | F0 |
 | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` (el mismo valor); `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` para subir mapas de código | Errores | F0 |
 | `ANTHROPIC_API_KEY`, `AI_MODEL_FAST`, `AI_MODEL_STANDARD`, `AI_MODEL_ADVANCED`, `AI_GLOBAL_BUDGET_EUR` | Servicio de IA (`modulos/04-ia.md`) | F0 (con `mock`) |
-| Credenciales del almacén de imágenes | Subida de fotos | F1 |
+| Credenciales de Cloudflare R2 (cuenta, bucket, clave de acceso y secreto; dominio de las imágenes) | Subida de fotos | F2 |
 | Credenciales de Umami | Alta automática de webs | F1 |
 
 ## 6. Lo que falta del lado del negocio

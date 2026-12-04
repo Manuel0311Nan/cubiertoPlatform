@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { es } from "@/i18n/es";
 import {
@@ -15,7 +15,7 @@ import {
   setMenuPublishedAction,
 } from "@/modules/menu/actions";
 import { getMenuEditor, listMenus, type EditorItem, type EditorSection, type MenuEditor } from "@/modules/menu/application/editor";
-import { itemFormValues, menuFormValues, menuPath } from "@/modules/menu/domain/menu";
+import { itemFormValues, menuFormValues, menuPath, SERVICE_PATH } from "@/modules/menu/domain/menu";
 import { formatPrice } from "@/modules/menu/domain/price";
 import { describeAvailability, describePrices } from "@/modules/menu/ui/format";
 import { ItemForm } from "@/modules/menu/ui/item-form";
@@ -242,7 +242,7 @@ function SidePanel({ menu, params }: { menu: MenuEditor; params: Params }) {
 export default async function MenuEditorPage({ params, searchParams }: { params: Promise<{ menuId: string }>; searchParams: Promise<Params> }) {
   const panel = await requirePanel();
   if (!panel.modules.includes("MENU")) return <SectionPage section="menu" />;
-  if (panel.membership.role !== "OWNER") notFound();
+  if (panel.membership.role !== "OWNER") redirect(SERVICE_PATH);
   const tenantId = panel.membership.tenantId;
   const [{ menuId }, query] = await Promise.all([params, searchParams]);
   // El id de la dirección solo elige una carta: getTenantDb no deja ver las de otro local.
@@ -257,12 +257,17 @@ export default async function MenuEditorPage({ params, searchParams }: { params:
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <SectionHeading section="menu" />
-        {slug ? (
-          <a href={publicMenuPath(slug)} target="_blank" rel="noopener" className="btn">
-            {t.viewAsCustomer}
-            <span className="sr-only"> {t.opensInNewTab}</span>
-          </a>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={SERVICE_PATH} className="btn">
+            {t.serviceLink}
+          </Link>
+          {slug ? (
+            <a href={publicMenuPath(slug)} target="_blank" rel="noopener" className="btn">
+              {t.viewAsCustomer}
+              <span className="sr-only"> {t.opensInNewTab}</span>
+            </a>
+          ) : null}
+        </div>
       </div>
       <MenuTabs menus={menus} currentId={menu.id} />
       {notice ? <Notice>{notice}</Notice> : null}

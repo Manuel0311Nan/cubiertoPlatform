@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { es } from "@/i18n/es";
 import { listMenus } from "@/modules/menu/application/editor";
-import { menuFormValues, menuPath } from "@/modules/menu/domain/menu";
+import { menuFormValues, menuPath, SERVICE_PATH } from "@/modules/menu/domain/menu";
 import { MenuForm } from "@/modules/menu/ui/menu-form";
 import { requirePanel } from "@/modules/tenancy/panel";
 import { Alert } from "@/ui/forms/field-error";
@@ -14,17 +14,13 @@ export const metadata: Metadata = { title: es.menu.metaTitle };
 
 /**
  * MENU-02 · Carta: abre la primera carta del local, o el alta de la primera si aún no hay.
- * El personal no edita la carta (00-plataforma §3); su pantalla de agotados llega con MENU-04.
+ * Al personal lo lleva a los agotados en servicio (MENU-04).
  */
 export default async function MenuHome({ searchParams }: { searchParams: Promise<{ aviso?: string; error?: string }> }) {
   const panel = await requirePanel();
-  if (!panel.modules.includes("MENU") || panel.membership.role !== "OWNER") {
-    return (
-      <SectionPage section="menu">
-        <p className="max-w-[60ch] rounded-2xl border border-line bg-white p-5">{t.staffBody}</p>
-      </SectionPage>
-    );
-  }
+  if (!panel.modules.includes("MENU")) return <SectionPage section="menu" />;
+  // MENU-04: el personal no edita la carta (00-plataforma §3); su pantalla es la de agotados.
+  if (panel.membership.role !== "OWNER") redirect(SERVICE_PATH);
 
   const [menus, params] = await Promise.all([listMenus(panel.membership.tenantId), searchParams]);
   const first = menus[0];

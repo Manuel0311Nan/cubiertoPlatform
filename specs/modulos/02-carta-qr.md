@@ -1,6 +1,6 @@
 # 02 · Carta digital y QR (`MENU`)
 
-**Estado:** v0.3 · **Fase:** F2 (en curso: editor y página pública hechos el 28/11/2026) · **Depende de:** `00-plataforma.md`
+**Estado:** v0.3 · **Fase:** F2 (en curso: editor y página pública hechos el 28/11/2026; agotados en servicio, el 29/11/2026) · **Depende de:** `00-plataforma.md`
 
 ## 1. Objetivo
 
@@ -177,6 +177,16 @@ MENU-01, MENU-05 y MENU-06 en `app.<PLATFORM_DOMAIN>/c/<slug>` (vistas M3, M4 y 
 - **Mesa**: un token válido y activo muestra "Mesa 7"; cualquier otro, la carta sin mesa.
 - **Imagen al compartir el enlace** (1200 × 630) con el nombre del local. La carta se puede indexar en buscadores; el panel no.
 - **Pendiente**: el selector de idioma (MENU-07), el enlace a reservas (llega con la página de reservas en F3), los colores y el logo de cada local (sin decidir, `diseno/README.md` §2; de momento un tema cálido común) y la vista previa de una carta sin publicar.
+
+### Implementado: agotados en servicio (29/11/2026)
+
+MENU-04 en `/panel/carta/servicio`. Lo que concreta:
+
+- **Quién**: OWNER y STAFF con el módulo MENU. El STAFF que abre "Carta" llega aquí; el editor sigue siendo solo del OWNER.
+- **Qué se ve**: todas las cartas no borradas con sus platos (las publicadas primero, las demás marcadas "Sin publicar"), sin precios ni alérgenos. Un interruptor por plato: encendido = disponible, apagado = agotado.
+- **Guardado**: un toque guarda e invalida `tenant:<id>:menu`, así que la carta pública lo muestra en cuanto se vuelve a pedir (muy por debajo de 60 s).
+- **"Reponer todo"** pide confirmación en la propia página y solo cuenta los platos que se ven (no los de cartas o secciones borradas).
+- Sin JavaScript: un botón "Guardar" por plato y la búsqueda por `?q=`. Con varias personas a la vez, la pantalla se actualiza al volver a ella; no hay refresco en directo.
 
 ## 7. Fase 2 (no construir en el MVP)
 
