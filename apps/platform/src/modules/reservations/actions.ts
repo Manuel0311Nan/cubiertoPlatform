@@ -7,6 +7,7 @@ import { requireOwner, ModuleNotActiveError, type PanelContext } from "@/modules
 import { resolvePublicReservationsTenant } from "./application/config";
 import { createReservation } from "./application/create-reservation";
 import { hitRateLimit } from "./application/rate-limit";
+import { joinWaitlist } from "./application/waitlist";
 import {
   addShiftClosure,
   createShift,
@@ -164,8 +165,10 @@ export type BookingFormState =
   | { status: "idle"; values: BookingFormValues }
   | { status: "invalid"; values: BookingFormValues; fields: BookingFormField[] }
   | { status: "slot_full"; values: BookingFormValues; alternatives: string[] }
-  | { status: "error"; values: BookingFormValues; code: "SLOT_UNAVAILABLE" | "PHONE_LIMIT" | "RATE_LIMITED" | "LARGE_GROUP" | "UNKNOWN" }
-  | { status: "done"; values: BookingFormValues; reservation: BookingDone };
+  | { status: "error"; values: BookingFormValues; code: "SLOT_UNAVAILABLE" | "PHONE_LIMIT" | "RATE_LIMITED" | "LARGE_GROUP" | "ALREADY_WAITING" | "UNKNOWN" }
+  | { status: "done"; values: BookingFormValues; reservation: BookingDone }
+  /** RES-10: apuntado a la lista de espera. */
+  | { status: "waiting"; values: BookingFormValues; name: string; time: string };
 
 async function clientIp(): Promise<string | null> {
   const h = await headers();
@@ -228,6 +231,48 @@ export async function bookAction(slug: string, _previous: BookingFormState, form
   } catch (error) {
     // Sin datos personales: solo el error (00-plataforma §9).
     reportException(error, { tenantId: tenant.tenantId, tags: { area: "reservations.book" } });
+    return { status: "error", values, code: "UNKNOWN" };
+  }
+}
+
+// ─── RES-10 · apuntarse a la lista de espera (público) ─────────────────────
+
+export async function waitlistAction(slug: string, shiftId: string, _previous: BookingFormState, formData: FormData): Promise<BookingFormState> {
+  const raw = bookingInputFromForm(formData);
+  const values: BookingFormValues = { name: raw.name, phone: raw.phone, email: raw.email, comment: raw.comment, marketing: raw.marketing === "on" };
+
+  const tenant = await resolvePublicReservationsTenant(slug);
+  if (!tenant) return { status: "error", values, code: "UNKNOWN" };
+
+  const parsed = bookingFormSchema.safeParse(raw);
+  if (!parsed.success) {
+    const fields = invalidBookingFields(parsed.error);
+    return fields.length ? { status: "invalid", values, fields } : { status: "error", values, code: "SLOT_UNAVAILABLE" };
+  }
+  if (parsed.data.website) return { status: "error", values, code: "UNKNOWN" };
+  // Mismo límite que reservar (RES-14): apuntarse también crea datos.
+  if (!(await hitRateLimit(tenant.tenantId, "reservation", await clientIp())).allowed) {
+    return { status: "error", values, code: "RATE_LIMITED" };
+  }
+
+  try {
+    const input = parsed.data;
+    const result = await joinWaitlist(tenant.tenantId, {
+      date: input.date,
+      shiftId,
+      time: input.time,
+      partySize: input.partySize,
+      name: input.name,
+      phone: input.phone,
+      email: input.email,
+      comment: input.comment,
+      marketingConsent: input.marketing,
+      source: formData.get("embed") === "1" ? "WIDGET" : "WEB",
+    });
+    if (!result.ok) return { status: "error", values, code: result.code };
+    return { status: "waiting", values, name: input.name.split(/\s+/)[0] ?? input.name, time: input.time };
+  } catch (error) {
+    reportException(error, { tenantId: tenant.tenantId, tags: { area: "reservations.waitlist" } });
     return { status: "error", values, code: "UNKNOWN" };
   }
 }

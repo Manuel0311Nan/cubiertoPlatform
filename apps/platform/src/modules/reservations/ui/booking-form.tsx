@@ -25,10 +25,12 @@ interface Props {
   policyText: string | null;
   /** Ruta del archivo .ics del local (`/r/<slug>/calendario`). */
   calendarPath: string;
+  /** RES-10: apuntarse a la lista de espera de un turno, con las horas del turno para elegir la preferida. */
+  waitlist?: { times: string[] };
 }
 
-/** RES-02 · paso 2 de 2 (M6): datos del comensal. Funciona también sin JavaScript. */
-export function BookingForm({ action, venueName, date, time, partySize, embed, summary, changeHref, alternativesHref, policyText, calendarPath }: Props) {
+/** RES-02 · paso 2 de 2 (M6): datos del comensal. Funciona también sin JavaScript. Con `waitlist`, apuntarse a la lista de espera (RES-10). */
+export function BookingForm({ action, venueName, date, time, partySize, embed, summary, changeHref, alternativesHref, policyText, calendarPath, waitlist }: Props) {
   const [state, formAction] = useActionState<BookingFormState, FormData>(action, { status: "idle", values: { name: "", phone: "", email: "", comment: "", marketing: false } });
   const formRef = useRef<HTMLFormElement>(null);
   const announcerRef = useRef<HTMLDivElement>(null);
@@ -37,8 +39,22 @@ export function BookingForm({ action, venueName, date, time, partySize, embed, s
 
   useEffect(() => {
     if (state.status === "invalid") formRef.current?.querySelector<HTMLElement>('[data-server-invalid="true"]')?.focus();
-    if (state.status === "done") resultRef.current?.focus();
+    if (state.status === "done" || state.status === "waiting") resultRef.current?.focus();
   }, [state]);
+
+  if (state.status === "waiting") {
+    return (
+      <div ref={resultRef} tabIndex={-1} className="flex flex-col gap-5 outline-none">
+        <h2 className="text-[1.75rem] leading-tight font-[750] tracking-[-0.02em]">{t.waitlistDoneTitle(state.name)}</h2>
+        <p>{t.waitlistDoneBody(state.time)}</p>
+        <div className="flex flex-wrap gap-3">
+          <a href={changeHref} className="btn">
+            {t.newReservation}
+          </a>
+        </div>
+      </div>
+    );
+  }
 
   if (state.status === "done") {
     const r = state.reservation;
@@ -87,7 +103,7 @@ export function BookingForm({ action, venueName, date, time, partySize, embed, s
   return (
     <form ref={formRef} action={formAction} aria-labelledby="book-title" className="flex flex-col gap-5">
       <h2 id="book-title" className="sr-only">
-        {t.step2}
+        {waitlist ? t.waitlistStep : t.step2}
       </h2>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--carta-chip)] px-4 py-3">
         <p className="font-[650] first-letter:uppercase">{summary}</p>
@@ -96,6 +112,7 @@ export function BookingForm({ action, venueName, date, time, partySize, embed, s
         </a>
       </div>
 
+      {waitlist ? <p>{t.waitlistIntro}</p> : null}
       {state.status === "invalid" ? <Alert>{t.formError}</Alert> : null}
       {state.status === "slot_full" ? (
         <div role="alert" className="flex flex-col gap-3 rounded-xl border-2 border-tomato bg-tomato-soft p-3">
@@ -119,6 +136,8 @@ export function BookingForm({ action, venueName, date, time, partySize, embed, s
             ? t.phoneLimit
             : state.code === "RATE_LIMITED"
               ? t.rateLimited
+              : state.code === "ALREADY_WAITING"
+                ? t.alreadyWaiting
               : state.code === "SLOT_UNAVAILABLE" || state.code === "LARGE_GROUP"
                 ? t.slotUnavailable
                 : t.error}
@@ -126,7 +145,22 @@ export function BookingForm({ action, venueName, date, time, partySize, embed, s
       ) : null}
 
       <input type="hidden" name="date" value={date} />
-      <input type="hidden" name="time" value={time} />
+      {waitlist ? (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="book-time" className="text-sm font-[650]">
+            {t.waitlistTime}
+          </label>
+          <select id="book-time" name="time" defaultValue={time} className="input w-[8rem]">
+            {waitlist.times.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : (
+        <input type="hidden" name="time" value={time} />
+      )}
       <input type="hidden" name="partySize" value={partySize} />
       {embed ? <input type="hidden" name="embed" value="1" /> : null}
 
@@ -211,8 +245,8 @@ export function BookingForm({ action, venueName, date, time, partySize, embed, s
       </div>
 
       <div className="flex flex-col gap-2">
-        <SubmitButton className="btn btn-primary btn-lg w-full" pendingLabel={t.submitting}>
-          {t.submit}
+        <SubmitButton className="btn btn-primary btn-lg w-full" pendingLabel={waitlist ? t.waitlistSubmitting : t.submitting}>
+          {waitlist ? t.waitlistSubmit : t.submit}
         </SubmitButton>
         {policyText ? <p className="text-center text-sm text-[var(--carta-mute)]">{policyText}</p> : null}
       </div>
