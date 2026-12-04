@@ -331,8 +331,3 @@ export async function moveItem(tenantId: string, itemId: string, direction: Dire
     return moveAmong(siblings, itemId, direction, (id, position) => tx.menuItem.update({ where: { id }, data: { position } }));
   });
 }
-
-/** Precio y nota de los platos (para el aviso de MENU-10 al cambiar precios). */
-export function samePrices(a: PriceOption[], b: PriceOption[]): boolean {
-  return a.length === b.length && a.every((p, i) => p.priceCents === b[i]!.priceCents && p.label === b[i]!.label);
-}

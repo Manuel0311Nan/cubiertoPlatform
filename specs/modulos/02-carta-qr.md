@@ -1,6 +1,6 @@
 # 02 · Carta digital y QR (`MENU`)
 
-**Estado:** v0.3 · **Fase:** F2 (en curso: editor y página pública hechos el 28/11/2026; agotados en servicio, el 29/11/2026; códigos QR, el 4/12/2026) · **Depende de:** `00-plataforma.md`
+**Estado:** v0.3 · **Fase:** F2 (en curso: editor y página pública hechos el 28/11/2026; agotados en servicio, el 29/11/2026; códigos QR y carta en papel, el 4/12/2026) · **Depende de:** `00-plataforma.md`
 
 ## 1. Objetivo
 
@@ -198,6 +198,16 @@ MENU-08 en `/panel/carta/qr` (vista D13, pestaña "Códigos QR" de la carta), so
 - **QR**: negro sobre blanco, corrección de errores M y margen de 4 módulos. Colores y tipografía de Cubierto (Bricolage) mientras no se decida dónde fija cada local los suyos (`diseno/README.md` §2); la vista D13 dice "con los colores y la tipografía de tu web".
 - **Dirección base**: la de `BETTER_AUTH_URL` (`https://app.cubierto.site` en producción). Un QR descargado en una preview apunta a la preview: imprimir solo desde producción.
 - Las descargas son rutas GET del panel con la sesión (no se cachean) y responden 404 a un código de otro local o de una mesa desactivada.
+
+### Implementado: carta en papel (4/12/2026)
+
+MENU-10 en el editor de cada carta ("Imprimir carta": A4 o A5), solo para el `OWNER`. Lo que concreta:
+
+- **Qué cartas**: solo las publicadas, con los mismos datos que la carta pública (`getPublicMenuData`). Una carta sin publicar dice "Publica la carta para imprimirla".
+- **Qué lleva**: nombre del local y de la carta, descripción, precio del menú del día y su horario; por sección, cada plato con sus precios (con etiqueta y nota, "+" en los suplementos del menú del día), descripción, etiquetas, "Alérgenos: …" o "Sin alérgenos declarados" y las trazas. Al final, el aviso de alérgenos de §6 (MENU-05), el texto propio del local y "Precios con IVA incluido". El QR general arriba a la derecha con "También en tu móvil". Al pie de cada hoja, la fecha de impresión (en la zona del local) y el número de hoja.
+- **Agotados**: un plato agotado hoy sale igual en el papel (el papel dura más que el servicio).
+- **Aviso tras cambiar precios**: al guardar un plato con otros precios o nota de precio, o un menú del día con otro precio, el editor muestra "Has cambiado precios: imprime la carta en papel actualizada" con los enlaces A4 y A5 (solo si la carta está publicada). No se guarda nada: el aviso sale una vez, tras guardar.
+- Una carta por PDF. Colores y tipografía de Cubierto, como los QR (MENU-08).
 
 ## 7. Fase 2 (no construir en el MVP)
 

@@ -13,6 +13,7 @@ import {
   deleteSection,
   duplicateMenu,
   getItem,
+  getMenuEditor,
   getSectionContext,
   moveItem,
   moveMenu,
@@ -26,6 +27,7 @@ import {
 } from "./application/editor";
 import { restockAll } from "./application/service";
 import { menuCacheTag } from "./domain/cache";
+import { itemPricesChanged } from "./domain/paper-menu";
 import {
   LIMITS,
   MENU_PATH,
@@ -90,9 +92,12 @@ export async function saveMenuAction(_previous: MenuFormState, formData: FormDat
 
   const id = text(formData, "id");
   if (id) {
-    const ok = await updateMenu(tenantId, id, parsed.data);
+    const before = await getMenuEditor(tenantId, id);
+    const ok = before ? await updateMenu(tenantId, id, parsed.data) : false;
     refresh(tenantId, id);
-    redirect(ok ? `${menuPath(id)}?aviso=menuSaved` : `${MENU_PATH}?error=notFound`);
+    // MENU-10: con otro precio de menú, la carta en papel se queda vieja.
+    const prices = before && before.setPriceCents !== parsed.data.setPriceCents ? "&precios=1" : "";
+    redirect(ok ? `${menuPath(id)}?aviso=menuSaved${prices}` : `${MENU_PATH}?error=notFound`);
   }
   const newId = await createMenu(tenantId, parsed.data);
   refresh(tenantId, newId);
@@ -189,7 +194,8 @@ export async function saveItemAction(_previous: ItemFormState, formData: FormDat
   const tenantId = await requireMenuEditor();
   const values = itemValues(formData);
   const id = text(formData, "id");
-  const context = id ? await getItem(tenantId, id) : await getSectionContext(tenantId, text(formData, "sectionId"));
+  const existing = id ? await getItem(tenantId, id) : null;
+  const context = id ? existing : await getSectionContext(tenantId, text(formData, "sectionId"));
   if (!context) redirect(`${MENU_PATH}?error=notFound`);
   const menuId = context.menuId;
 
@@ -198,7 +204,9 @@ export async function saveItemAction(_previous: ItemFormState, formData: FormDat
 
   const savedId = id ? ((await updateItem(tenantId, id, parsed.data)) ? id : null) : await createItem(tenantId, text(formData, "sectionId"), parsed.data);
   refresh(tenantId, menuId);
-  redirect(savedId ? `${menuPath(menuId)}?aviso=itemSaved#plato-${savedId}` : `${MENU_PATH}?error=notFound`);
+  // MENU-10: "Has cambiado precios: imprime la carta en papel actualizada".
+  const prices = existing && itemPricesChanged(existing, parsed.data) ? "&precios=1" : "";
+  redirect(savedId ? `${menuPath(menuId)}?aviso=itemSaved${prices}#plato-${savedId}` : `${MENU_PATH}?error=notFound`);
 }
 
 export async function moveItemAction(formData: FormData) {

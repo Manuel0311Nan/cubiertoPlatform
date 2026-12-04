@@ -163,11 +163,16 @@ Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
 - Dependencias nuevas: `qrcode` (dibujo del QR y PNG), `@react-pdf/renderer` (PDF, también para la carta en papel de MENU-10) y `@fontsource/bricolage-grotesque` (Bricolage en archivos estáticos: react-pdf no lee la fuente variable). El ZIP se escribe a mano (sin compresión, con `zlib.crc32`).
 - Sin migración nueva.
 
+#### 5. Carta en papel · MENU-10 (4/12/2026, PR pendiente)
+- En el editor de cada carta publicada, **"Imprimir carta" en A4 o A5**: PDF con secciones, platos, precios con IVA, alérgenos y trazas, el aviso de alérgenos, el QR general con "También en tu móvil" y la fecha de impresión al pie.
+- Mismos datos que la carta del QR: un precio cambiado sale igual en el siguiente PDF.
+- Tras cambiar precios, aviso "Has cambiado precios: imprime la carta en papel actualizada" con los enlaces para imprimir.
+- Sin migración nueva ni dependencias nuevas (usa las de MENU-08).
+
 ### Siguiente en F2
-1. Carta en papel (MENU-10). ← siguiente
-2. Fotos de los platos (almacén decidido: Cloudflare R2; faltan la cuenta y las claves).
-3. Traducción con IA y su revisión (MENU-07).
-4. Página mínima del local (WEB-16).
+1. Fotos de los platos (almacén decidido: Cloudflare R2; faltan la cuenta y las claves). ← siguiente
+2. Traducción con IA y su revisión (MENU-07).
+3. Página mínima del local (WEB-16).
 
 ## F3 · Reservas · pendiente
 RES-12 (sin overbooking) primero; después reservar desde la web y el widget, emails, cancelación por enlace, vista del día, plano de sala, clientes, lista de espera y WhatsApp. Aquí llegan el barrido del outbox desde el panel, el cron diario y los recordatorios.

@@ -16,6 +16,7 @@ import {
 } from "@/modules/menu/actions";
 import { getMenuEditor, listMenus, type EditorItem, type EditorSection, type MenuEditor } from "@/modules/menu/application/editor";
 import { itemFormValues, menuFormValues, menuPath, SERVICE_PATH } from "@/modules/menu/domain/menu";
+import { PAPER_FORMATS, paperMenuPath } from "@/modules/menu/domain/paper-menu";
 import { formatPrice } from "@/modules/menu/domain/price";
 import { describeAvailability, describePrices } from "@/modules/menu/ui/format";
 import { ItemForm } from "@/modules/menu/ui/item-form";
@@ -30,6 +31,7 @@ import { SubmitButton } from "@/ui/forms/submit-button";
 import { SectionHeading, SectionPage } from "@/ui/panel/section-page";
 
 const t = es.menu.editor;
+const p = es.menu.paper;
 
 export const metadata: Metadata = { title: es.menu.metaTitle };
 
@@ -43,6 +45,8 @@ type Params = {
   quitarSeccion?: string;
   quitarPlato?: string;
   panel?: string;
+  /** MENU-10: "1" si el último guardado cambió precios. */
+  precios?: string;
 };
 
 const small = "btn min-h-11 px-3 text-sm";
@@ -251,6 +255,8 @@ export default async function MenuEditorPage({ params, searchParams }: { params:
 
   const index = menus.findIndex((m) => m.id === menu.id);
   const availability = describeAvailability(menu.availability);
+  // MENU-10: tras cambiar un precio de una carta publicada, recordar imprimir la de papel.
+  const pricesChanged = query.precios === "1" && menu.isPublished;
   const notice = query.aviso && query.aviso in t.notices ? t.notices[query.aviso as keyof typeof t.notices] : null;
 
   return (
@@ -270,7 +276,22 @@ export default async function MenuEditorPage({ params, searchParams }: { params:
         </div>
       </div>
       <MenuTabs menus={menus} currentId={menu.id} />
-      {notice ? <Notice>{notice}</Notice> : null}
+      {pricesChanged ? (
+        <Notice>
+          {notice ? `${notice} ` : null}
+          {p.pricesChanged}{" "}
+          {PAPER_FORMATS.map((format, i) => (
+            <span key={format}>
+              {i > 0 ? " · " : null}
+              <a href={paperMenuPath(menu.id, format)} download className="link font-[700]" aria-label={p.formatLabel(p[format], menu.name)}>
+                {`${p.print} ${p[format]}`}
+              </a>
+            </span>
+          ))}
+        </Notice>
+      ) : notice ? (
+        <Notice>{notice}</Notice>
+      ) : null}
       {query.error ? <Alert>{t.notFound}</Alert> : null}
 
       <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-line bg-white p-4 md:p-5">
@@ -307,6 +328,24 @@ export default async function MenuEditorPage({ params, searchParams }: { params:
           <Link href="?panel=eliminar#ficha" className={`${small} text-tomato-ink`}>
             {t.deleteMenu}
           </Link>
+        </div>
+        {/* MENU-10: la carta en papel, de los mismos datos que la del QR. */}
+        <div className="flex w-full flex-col gap-1.5 border-t border-line pt-3">
+          {menu.isPublished ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-[700]">{p.print}</span>
+                {PAPER_FORMATS.map((format) => (
+                  <a key={format} href={paperMenuPath(menu.id, format)} download className={small} aria-label={p.formatLabel(p[format], menu.name)}>
+                    {p[format]}
+                  </a>
+                ))}
+              </div>
+              <p className="max-w-[70ch] text-sm text-mute">{p.printHint}</p>
+            </>
+          ) : (
+            <p className="max-w-[70ch] text-sm text-mute">{p.publishFirst}</p>
+          )}
         </div>
       </div>
 
