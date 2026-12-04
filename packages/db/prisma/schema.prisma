@@ -315,24 +315,26 @@ model Invitation {
 }
 
 model Venue {
-  id            String   @id @default(cuid())
-  tenantId      String
-  name          String
+  id              String   @id @default(cuid())
+  tenantId        String
+  name            String
   /// Opcionales hasta que el dueño los rellene (PLT-04): el alta crea el local vacío (PLT-01)
-  addressLine   String?
-  city          String?
-  postalCode    String?
-  phone         String?
+  addressLine     String?
+  city            String?
+  postalCode      String?
+  phone           String?
   /// E.164; con valor, la web y las reservas muestran "Reservar por WhatsApp" (RES-18)
-  whatsappPhone String?
-  email         String?
-  timezone      String   @default("Europe/Madrid")
+  whatsappPhone   String?
+  email           String?
+  timezone        String   @default("Europe/Madrid")
+  /// Enlace para dejar reseña en Google (RES-19); se edita en Ajustes → El local
+  googleReviewUrl String?
   /// Por día de la semana, varias franjas (PLT-04)
-  openingHours  Json     @default("{}")
-  lat           Float?
-  lng           Float?
-  createdAt     DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+  openingHours    Json     @default("{}")
+  lat             Float?
+  lng             Float?
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
 
   tenant       Tenant        @relation(fields: [tenantId], references: [id])
   tables       Table[]
@@ -674,6 +676,8 @@ model ReservationSettings {
   cancellationCutoffMinutes Int      @default(120)
   reminderEnabled           Boolean  @default(true)
   whatsappEnabled           Boolean  @default(false)
+  /// RES-19: email para pedir la reseña en Google al día siguiente; solo con Venue.googleReviewUrl
+  reviewRequestEnabled      Boolean  @default(false)
   /// Texto del enlace de RES-18 (≤ 200); null = texto por defecto
   whatsappMessage           String?
   /// "Te guardamos la mesa 15 minutos"
@@ -721,23 +725,27 @@ model Shift {
 
 /// RES-13: ficha del comensal; los datos son del local (encargado del tratamiento)
 model Customer {
-  id                 String    @id @default(cuid())
-  tenantId           String
-  name               String
+  id                  String    @id @default(cuid())
+  tenantId            String
+  name                String
   /// E.164
-  phone              String?
-  email              String?
+  phone               String?
+  email               String?
   /// Notas internas del personal
-  notes              String?
+  notes               String?
   /// Dato de salud: solo con consentimiento explícito (RES-13)
-  dietaryNotes       String?
-  dietaryConsentAt   DateTime? @db.Timestamptz(3)
-  marketingConsentAt DateTime? @db.Timestamptz(3)
-  visitCount         Int       @default(0)
-  noShowCount        Int       @default(0)
-  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime  @updatedAt @db.Timestamptz(3)
-  anonymizedAt       DateTime? @db.Timestamptz(3)
+  dietaryNotes        String?
+  dietaryConsentAt    DateTime? @db.Timestamptz(3)
+  marketingConsentAt  DateTime? @db.Timestamptz(3)
+  /// RES-19: no quiere más emails de reseña de este local
+  reviewEmailOptOutAt DateTime? @db.Timestamptz(3)
+  /// RES-19: como mucho uno cada 90 días
+  lastReviewRequestAt DateTime? @db.Timestamptz(3)
+  visitCount          Int       @default(0)
+  noShowCount         Int       @default(0)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
+  anonymizedAt        DateTime? @db.Timestamptz(3)
 
   tenant       Tenant        @relation(fields: [tenantId], references: [id])
   reservations Reservation[]
@@ -748,28 +756,32 @@ model Customer {
 }
 
 model Reservation {
-  id              String            @id @default(cuid())
-  tenantId        String
-  venueId         String
+  id                String            @id @default(cuid())
+  tenantId          String
+  venueId           String
   /// 6 caracteres legibles, único por tenant: "K7M2QX"
-  code            String
-  customerId      String
+  code              String
+  customerId        String
   /// UTC
-  startsAt        DateTime          @db.Timestamptz(3)
-  durationMinutes Int
-  partySize       Int
-  status          ReservationStatus
-  source          ReservationSource
+  startsAt          DateTime          @db.Timestamptz(3)
+  durationMinutes   Int
+  partySize         Int
+  status            ReservationStatus
+  source            ReservationSource
   /// Lo que escribe el comensal (≤ 500)
-  customerComment String?
-  staffNotes      String?
-  shiftId         String
+  customerComment   String?
+  staffNotes        String?
+  shiftId           String
   /// Solo el hash del token del enlace para cancelar (RES-06)
-  cancelTokenHash String            @unique
-  confirmedAt     DateTime?         @db.Timestamptz(3)
-  cancelledAt     DateTime?         @db.Timestamptz(3)
-  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
+  cancelTokenHash   String            @unique
+  confirmedAt       DateTime?         @db.Timestamptz(3)
+  cancelledAt       DateTime?         @db.Timestamptz(3)
+  /// RES-20: el comensal pidió el recordatorio por WhatsApp
+  whatsappOptInAt   DateTime?         @db.Timestamptz(3)
+  /// RES-19: email de reseña enviado (uno por reserva)
+  reviewRequestedAt DateTime?         @db.Timestamptz(3)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @db.Timestamptz(3)
 
   tenant   Tenant             @relation(fields: [tenantId], references: [id])
   venue    Venue              @relation(fields: [venueId, tenantId], references: [id, tenantId])

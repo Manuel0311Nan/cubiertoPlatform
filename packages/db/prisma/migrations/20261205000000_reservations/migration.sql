@@ -1,6 +1,6 @@
 -- F3 núcleo de reservas (03-reservas.md): turnos y reglas (RES-11), clientes, reservas, mesas asignadas,
 -- historial y límite de peticiones públicas (RES-14). Cierre de un solo turno (ClosedDate.shiftId) y foto
--- de fondo del plano (FloorZone.photo*, RES-16).
+-- de fondo del plano (FloorZone.photo*, RES-16). Campos de RES-19 (reseña) y RES-20 (WhatsApp), aún sin uso.
 
 -- CreateEnum
 CREATE TYPE "ReservationStatus" AS ENUM ('PENDING', 'CONFIRMED', 'SEATED', 'COMPLETED', 'NO_SHOW', 'CANCELLED_BY_CUSTOMER', 'CANCELLED_BY_VENUE', 'WAITLIST');
@@ -16,6 +16,9 @@ ALTER TABLE "FloorZone" ADD COLUMN     "photoHeight" INTEGER,
 ADD COLUMN     "photoUrl" TEXT,
 ADD COLUMN     "photoWidth" INTEGER;
 
+-- AlterTable
+ALTER TABLE "Venue" ADD COLUMN     "googleReviewUrl" TEXT;
+
 -- CreateTable
 CREATE TABLE "ReservationSettings" (
     "tenantId" TEXT NOT NULL,
@@ -28,6 +31,7 @@ CREATE TABLE "ReservationSettings" (
     "cancellationCutoffMinutes" INTEGER NOT NULL DEFAULT 120,
     "reminderEnabled" BOOLEAN NOT NULL DEFAULT true,
     "whatsappEnabled" BOOLEAN NOT NULL DEFAULT false,
+    "reviewRequestEnabled" BOOLEAN NOT NULL DEFAULT false,
     "whatsappMessage" TEXT,
     "policyText" TEXT,
     "updatedAt" TIMESTAMPTZ(3) NOT NULL,
@@ -69,6 +73,8 @@ CREATE TABLE "Customer" (
     "dietaryNotes" TEXT,
     "dietaryConsentAt" TIMESTAMPTZ(3),
     "marketingConsentAt" TIMESTAMPTZ(3),
+    "reviewEmailOptOutAt" TIMESTAMPTZ(3),
+    "lastReviewRequestAt" TIMESTAMPTZ(3),
     "visitCount" INTEGER NOT NULL DEFAULT 0,
     "noShowCount" INTEGER NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -96,6 +102,8 @@ CREATE TABLE "Reservation" (
     "cancelTokenHash" TEXT NOT NULL,
     "confirmedAt" TIMESTAMPTZ(3),
     "cancelledAt" TIMESTAMPTZ(3),
+    "whatsappOptInAt" TIMESTAMPTZ(3),
+    "reviewRequestedAt" TIMESTAMPTZ(3),
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMPTZ(3) NOT NULL,
 
