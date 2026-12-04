@@ -7,13 +7,14 @@ import { createReservation, RESERVATION_CREATED_EVENT, type NewReservation } fro
 import { hitRateLimit } from "./rate-limit";
 import { addShiftClosure, createShift, findOverCapacity, listShiftClosures, removeShift, saveRules, updateShift } from "./settings";
 import { DEFAULT_RULES } from "../domain/settings";
+import type { ShiftInput } from "../domain/shifts";
 
 const tenantIds: string[] = [];
 // 17 de diciembre de 2026 a mediodía en Madrid; las reservas son para el viernes 18.
 const now = new Date("2026-12-17T11:00:00Z");
 const DATE = "2026-12-18";
 
-const shiftInput = {
+const shiftInput: ShiftInput = {
   name: "Comidas",
   daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
   firstSeating: "13:00",
@@ -25,7 +26,7 @@ const shiftInput = {
   validTo: null,
 };
 
-async function tenant(shift: Partial<typeof shiftInput> = {}) {
+async function tenant(shift: Partial<ShiftInput> = {}) {
   const suffix = uniqueSuffix();
   const created = await getSystemDb().tenant.create({ data: { slug: `r-${suffix}`, name: `Local ${suffix}` } });
   tenantIds.push(created.id);

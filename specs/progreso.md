@@ -1,6 +1,6 @@
 # Progreso de la plataforma
 
-**Última actualización:** 4/12/2026 (F2: carta desde foto o PDF)
+**Última actualización:** 4/12/2026 (F2: carta desde foto o PDF; F3: núcleo de reservas)
 
 Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se han tomado por el camino. Se actualiza en cada PR que añada o cambie funcionalidad (CLAUDE.md §9).
 
@@ -12,7 +12,7 @@ Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se ha
 |---|---|---|
 | **F0** Fundaciones | Monorepo, base de datos, entrada, alta de locales, panel, datos del local, mesas, equipo, base de IA, CI y Sentry | ✅ Hecha (faltan pasos de configuración, abajo) |
 | **F2** Carta QR | `MENU-*` y, al final, la página mínima del local (WEB-16) | 🟡 En curso: editor y carta pública hechos |
-| **F3** Reservas | `RES-*`, empezando por RES-12 | ⏳ Pendiente |
+| **F3** Reservas | `RES-*`, empezando por RES-12 | 🟡 En curso: núcleo hecho (turnos, disponibilidad, reservar sin overbooking) |
 | **Antes del piloto** | Stripe, RGPD, superadmin completo, panel instalable | ⏳ Pendiente |
 | **F1** Webs | "Mi web" con visitas, plantilla, API pública | ⏳ Pendiente |
 | **F5** | Aislamiento, copias, monitorización | ⏳ Pendiente |
@@ -225,6 +225,9 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 | 28/11 | Carta en `app.cubierto.site/c/<local>` | `<local>.cubierto.site` queda para la página del local o la redirección a su web |
 | 28/11 | Hasta 4 precios por plato con etiqueta; no se pueden ocultar los precios | Copa / botella y ración / media son habituales; la normativa exige precios visibles |
 | 28/11 | Ordenar con "Subir / Bajar" antes que arrastrar | Funciona con teclado, lector de pantalla y sin JavaScript; arrastrar queda como mejora |
+| 4/12 | Un turno no cruza la medianoche y la duración se configura en tres tramos (pequeños, medianos y el resto) | Casi ninguna reserva empieza después de las 0:00 (la reserva sí puede acabar después). Tres tramos se rellenan antes que una tabla libre. **A confirmar por Manuel** |
+| 4/12 | Límite de peticiones en una tabla de PostgreSQL (`RateLimitHit`) | Las funciones de Vercel no comparten memoria y no hace falta otro servicio (Redis) |
+| 4/12 | Horas en la zona del local con Intl, sin date-fns-tz | Ya lo usaban la carta y los cierres; una dependencia menos. Los cambios de hora tienen tests |
 
 ## Decisiones pendientes que afectan a lo construido
 - Módulos activos sin pago en el alta (PLT-01).

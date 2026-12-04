@@ -58,9 +58,11 @@ model Shift {
   slotIntervalMinutes Int @default(15)         // 15 | 30
   maxCoversPerSlot   Int
   maxConcurrentCovers Int
-  validFrom          DateTime?
-  validTo            DateTime?
-  active             Boolean @default(true)
+  validFrom          String?                   // "2027-06-01", fecha del local, incluida
+  validTo            String?
+  active             Boolean @default(true)    // false = en pausa: no ofrece huecos
+  position           Int     @default(0)
+  deletedAt          DateTime?                 // quitar un turno es borrado lógico; sus reservas se quedan
   @@index([tenantId, venueId])
 }
 
@@ -71,7 +73,16 @@ model ClosedDate {                           // ya existe desde PLT-04 (cierres 
   date      String                             // "2026-12-25" en hora local
   shiftId   String?                            // null = todo el día
   reason    String?
-  @@unique([venueId, date, shiftId])
+  deletedAt DateTime?                          // borrado lógico: por eso no hay índice único
+}
+
+model RateLimitHit {                           // RES-14: contador por ventana fija; la IP solo como HMAC
+  tenantId    String
+  bucket      String                           // "availability" | "reservation"
+  keyHash     String
+  windowStart DateTime
+  count       Int
+  @@id([tenantId, bucket, keyHash, windowStart])
 }
 
 model Customer {
@@ -235,7 +246,7 @@ Como STAFF quiero ver todas las reservas del día y gestionarlas durante el serv
 
 ### RES-14 · Protección del formulario público
 - Rate limit: 10 consultas de disponibilidad/minuto y 5 reservas/hora por IP y tenant.
-- Campo trampa oculto; Cloudflare Turnstile activable por tenant si hay abuso.
+- Campo trampa oculto; Cloudflare Turnstile activable por tenant si hay abuso. *Hecho el 4/12/2026: límites, campo trampa y tope por teléfono. Turnstile queda para cuando haya abuso: necesita claves de Cloudflare y un script de terceros en la página.*
 - Un mismo teléfono no puede tener más de 2 reservas activas para el mismo día en el mismo local (mensaje claro).
 
 ### RES-15 · Plano de sala en tiempo de servicio
@@ -261,6 +272,7 @@ Como OWNER quiero dibujar mi local una vez con mis mesas reales.
 - Elementos fijos sin reservas: barra, cocina, pared, puerta, columna y texto libre, para que el plano se reconozca.
 - Deshacer/rehacer al menos 20 pasos; "Guardar" valida y guarda todo el plano en una transacción; avisar si se sale con cambios sin guardar.
 - El plano se guarda en coordenadas lógicas (lienzo de 1000 × 1000 por zona), independientes de la pantalla.
+- **Plano sobre una foto del local (MVP, propuesto el 4/12/2026, pendiente de confirmar por Manuel):** cada zona puede llevar de fondo una foto del local hecha desde arriba o desde una esquina (`FloorZone.photoUrl`, con su ancho y alto en píxeles). La foto se encaja en el lienzo de 1000 × 1000 sin deformarse y las mesas se colocan encima, donde están de verdad. En la vista de servicio (RES-15) la foto sale atenuada y las mesas reservadas a la hora elegida se ven encima con su estado, así el personal reconoce la sala a la primera. Sin foto, el plano se dibuja como hasta ahora sobre la cuadrícula. La foto la sube el OWNER o Manuel en el alta (JPEG o PNG, hasta 5 MB, se guarda reducida a 2000 px de lado mayor y sin datos EXIF de ubicación); cambiarla no mueve las mesas.
 - Plantillas de arranque: "Bar con barra y mesas altas", "Restaurante en sala", "Terraza" (opcional en MVP).
 - Solo OWNER; el STAFF ve el plano pero no lo edita.
 

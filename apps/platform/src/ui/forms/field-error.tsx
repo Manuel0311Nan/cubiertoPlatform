@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import { es } from "@/i18n/es";
+import { common } from "@/i18n/es-common";
 
 /** Icono de error con texto alternativo: el error no se comunica solo con el color. */
 export function ErrorIcon() {
   return (
-    <svg role="img" aria-label={es.signIn.errorLabel} viewBox="0 0 20 20" width="18" height="18" className="shrink-0">
+    <svg role="img" aria-label={common.errorLabel} viewBox="0 0 20 20" width="18" height="18" className="shrink-0">
       <circle cx="10" cy="10" r="9" fill="currentColor" />
       <path d="M10 5.5v5.5M10 14.2v.3" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
     </svg>
