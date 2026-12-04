@@ -28,6 +28,13 @@ export const TENANT_SCOPED_MODELS = [
   "MenuItem",
   "MenuSettings",
   "MenuImport",
+  "ReservationSettings",
+  "Shift",
+  "Customer",
+  "Reservation",
+  "ReservationTable",
+  "ReservationEvent",
+  "RateLimitHit",
 ] as const satisfies readonly Prisma.ModelName[];
 
 export type TenantScopedModel = (typeof TENANT_SCOPED_MODELS)[number];

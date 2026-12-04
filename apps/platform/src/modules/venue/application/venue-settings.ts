@@ -39,7 +39,8 @@ export async function getVenueSettings(tenantId: string, now = new Date()): Prom
   const venue = await venueOf(tenantId);
   const today = todayIn(venue.timezone, now);
   const closures = await getTenantDb(tenantId).closedDate.findMany({
-    where: { venueId: venue.id, deletedAt: null, date: { gte: today } },
+    // Los cierres de un solo turno (RES-11) se ven en Ajustes → Reservas.
+    where: { venueId: venue.id, deletedAt: null, shiftId: null, date: { gte: today } },
     select: { id: true, date: true, reason: true },
   });
   return {
@@ -83,7 +84,7 @@ export async function addClosure(
 
   const added = await getTenantDb(tenantId).$tenantTransaction(async (tx) => {
     const existing = await tx.closedDate.findMany({
-      where: { venueId: venue.id, deletedAt: null, date: { in: expanded.dates } },
+      where: { venueId: venue.id, deletedAt: null, shiftId: null, date: { in: expanded.dates } },
       select: { date: true },
     });
     const taken = new Set(existing.map((row) => row.date));
@@ -102,7 +103,7 @@ export async function addClosure(
 export async function removeClosure(tenantId: string, ids: string[], now = new Date()): Promise<number> {
   if (ids.length === 0) return 0;
   const result = await getTenantDb(tenantId).closedDate.updateMany({
-    where: { id: { in: ids }, deletedAt: null },
+    where: { id: { in: ids }, deletedAt: null, shiftId: null },
     data: { deletedAt: now },
   });
   return result.count;
