@@ -170,12 +170,13 @@ Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
 - Sin migración nueva ni dependencias nuevas (usa las de MENU-08).
 
 ### Siguiente en F2
-1. Fotos de los platos (almacén decidido: Cloudflare R2; faltan la cuenta y las claves). ← siguiente
-2. Traducción con IA y su revisión (MENU-07).
-3. Página mínima del local (WEB-16).
+1. Crear la carta desde una foto o un PDF (MENU-11, añadida el 4/12/2026). ← siguiente
+2. Fotos de los platos (almacén decidido: Cloudflare R2; faltan la cuenta y las claves).
+3. Traducción con IA y su revisión (MENU-07).
+4. Página mínima del local (WEB-16).
 
 ## F3 · Reservas · pendiente
-RES-12 (sin overbooking) primero; después reservar desde la web y el widget, emails, cancelación por enlace, vista del día, plano de sala, clientes, lista de espera y WhatsApp. Aquí llegan el barrido del outbox desde el panel, el cron diario y los recordatorios.
+RES-12 (sin overbooking) primero; después reservar desde la web y el widget, emails, cancelación por enlace, vista del día, plano de sala, clientes, lista de espera y WhatsApp. Aquí llegan el barrido del outbox desde el panel, el cron diario y los recordatorios, el email de reseña (RES-19) y la confirmación y el recordatorio por WhatsApp (RES-20, necesita el VPS con n8n).
 
 ## Antes del piloto · pendiente
 Stripe (PLT-06, PLT-07, `05-pagos.md`), RGPD (PLT-10), superadmin completo (PLT-09) y panel instalable (PLT-12).
