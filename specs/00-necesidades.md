@@ -107,7 +107,7 @@ Lista de partida; se completa en cada PR que añada una.
 | 14/11/2026 | Nombre: Cubierto | `01-contexto.md` §2 |
 | 15/11/2026 | Logo: marco abierto + tenedor + hoja azafrán; nombre en Bricolage Grotesque | `diseno/marca/` |
 | 16/11/2026 | WhatsApp en el MVP: solo el enlace "Reservar por WhatsApp" (RES-18) | `modulos/03-reservas.md` |
-| 4/12/2026 | Entran en el MVP, a partir de la comparativa con Qamarero y Kiwwix: crear la carta desde una foto o un PDF (MENU-11), email de reseña en Google (RES-19), confirmación y recordatorio por WhatsApp por la API de Meta y n8n (RES-20, sustituye a la decisión del 16/11 para los avisos), botón de reservar en la ficha de Google (paso del alta) y calculadora de precio en la web comercial | `modulos/02-carta-qr.md`, `modulos/03-reservas.md` |
+| 4/12/2026 | Entran en el MVP, a partir de la comparativa con Qamarero y Kiwwix: crear la carta desde una foto o un PDF (MENU-11), email de reseña en Google (RES-19), confirmación y recordatorio por WhatsApp por la API de Meta y n8n (RES-20, sustituye a la decisión del 16/11 para los avisos), botón de reservar en la ficha de Google (paso del alta) y calculadora de precio en la web comercial. Además: por WhatsApp solo el recordatorio, 300 al mes incluidos; la importación de la carta no cuenta en el presupuesto de IA del local | `modulos/02-carta-qr.md`, `modulos/03-reservas.md` |
 | 16/11/2026 | Web comercial y plataforma en proyectos y despliegues separados, mismo monorepo cuando arranque F0 | `02-arquitectura.md` §1 y §8 |
 | 16/11/2026 | `PLATFORM_DOMAIN = cubierto.site`; panel en `app.cubierto.site` | `02-arquitectura.md` §4 |
 | 16/11/2026 | Un solo panel; desde la web del local, `/panel` redirige y hay enlace "Acceso del equipo" en el pie | PLT-11, `02-arquitectura.md` §5 |
@@ -168,9 +168,7 @@ Las que condicionan el arranque o algo que luego cuesta cambiar. El resto está 
 **Antes de F3**
 - [ ] ¿Se piden alergias en el formulario público de reservas? Implica datos de salud. (`modulos/03-reservas.md`)
 - [ ] Recordatorio: ¿24 h antes o a una hora fija del día anterior? (`modulos/03-reservas.md`)
-- [ ] Avisos por WhatsApp (RES-20): cupo incluido en el módulo de reservas y si se manda confirmación y recordatorio o solo recordatorio. (`modulos/03-reservas.md`)
-- [ ] Email de reseña (RES-19): base legal, con el abogado. (`modulos/03-reservas.md`)
-- [ ] Importar la carta (MENU-11): si cuenta en el presupuesto de IA del local. (`modulos/02-carta-qr.md`)
+- [ ] Email de reseña (RES-19): validar con el abogado el borrador legal. (`modulos/03-reservas.md`)
 
 ## 9. Orden de construcción
 

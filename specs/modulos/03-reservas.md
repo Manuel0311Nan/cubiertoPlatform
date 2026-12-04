@@ -296,16 +296,18 @@ Añadida el 4/12/2026. Como local quiero más reseñas en Google sin pedirlas un
 - Uno por reserva (`reviewRequestedAt`) y como mucho uno cada 90 días por cliente (`Customer.lastReviewRequestAt`), para no cansar a los habituales.
 - Email corto: "Gracias por venir a {local}", botón "Dejar mi opinión en Google" y enlace "No quiero recibir más emails como este" (`reviewEmailOptOutAt`, sin pedir login).
 - **Sin filtrar opiniones:** el mismo email a todos, sin preguntar antes si le gustó para mandar a Google solo a los contentos (lo prohíben las normas de Google sobre reseñas).
-- El formulario de reserva avisa de este email en su texto informativo. **Antes de activarlo en producción**, el abogado confirma la base legal (§9).
+- **Base legal propuesta (4/12/2026):** art. 21.2 de la LSSI (relación previa por la reserva) e interés legítimo, con aviso en el formulario de reserva, casilla "No quiero recibir el email para dejar mi opinión" (`Customer.reviewEmailOptOutAt`) y baja en cada email. Textos de ejemplo en el borrador legal (https://claude.ai/artifact/MsbK4V4WkJwwk2GzZuaFZM). **Antes de activarlo en producción**, el abogado valida los textos (§9).
+- Así lo hace Qamarero: email o SMS tras la visita, directo a Google y sin filtrar por valoración, incluido en sus planes.
 - Coste: el envío de Resend, ya contratado.
 
 ### RES-20 · Confirmación y recordatorio por WhatsApp
 Añadida el 4/12/2026 (antes era fase 2). Como comensal quiero el recordatorio donde lo leo; como local quiero menos mesas vacías.
-- **Quién envía:** un único número de WhatsApp de Cubierto, verificado en Meta (WhatsApp Business Platform, Cloud API), con plantillas de categoría *utility* aprobadas: `reserva_confirmada` y `reserva_recordatorio`, que siempre nombran al local, la fecha, la hora, las personas y el enlace para cancelar (RES-06). Los locales no conectan su número (eso es la fase 3 de §9).
-- **Consentimiento:** si el local tiene `whatsappEnabled`, el formulario público muestra una casilla **sin marcar**: "Avisarme también por WhatsApp" (Meta exige que el comensal lo pida). Marcada, se guarda `whatsappOptInAt`. El email de RES-03 y RES-05 sale siempre; WhatsApp va además, no en su lugar.
-- **Cómo sale:** en la misma transacción que la reserva (o el recordatorio del cron diario) se crea un `OutboxEvent` `whatsapp.template`; el envío llama a n8n (`N8N_WEBHOOK_URL`, firmado con HMAC) y n8n llama a la API de Meta. El estado (enviado, entregado, fallido) vuelve por `/api/webhooks/n8n`, registrado en `ProcessedWebhook`. Si WhatsApp falla, no se reintenta por email: el email ya salió.
+- **Qué se envía (decidido el 4/12/2026):** solo el **recordatorio** del día anterior va por WhatsApp; la confirmación sale por email y en la pantalla de la reserva (RES-02, RES-03). Así cada reserva gasta un mensaje y no dos.
+- **Quién envía:** un único número de WhatsApp de Cubierto, verificado en Meta (WhatsApp Business Platform, Cloud API), con una plantilla de categoría *utility* aprobada: `reserva_recordatorio`, que siempre nombra al local, la fecha, la hora, las personas y el enlace para cancelar (RES-06). Los locales no conectan su número (eso es la fase 3 de §9).
+- **Consentimiento:** si el local tiene `whatsappEnabled`, el formulario público muestra una casilla **sin marcar**: "Recordármelo también por WhatsApp" (Meta exige que el comensal lo pida). Marcada, se guarda `whatsappOptInAt`. El email de RES-03 y RES-05 sale siempre; WhatsApp va además, no en su lugar.
+- **Cómo sale:** el cron diario, al crear los recordatorios (RES-05), crea además un `OutboxEvent` `whatsapp.template`; el envío llama a n8n (`N8N_WEBHOOK_URL`, firmado con HMAC) y n8n llama a la API de Meta. El estado (enviado, entregado, fallido) vuelve por `/api/webhooks/n8n`, registrado en `ProcessedWebhook`. Si WhatsApp falla, no se reintenta por email: el email ya salió.
 - **Respuestas al número de Cubierto:** respuesta automática de n8n: "Este número solo envía avisos. Para cambiar tu reserva usa el enlace del mensaje o llama al local." Sin guardar el contenido.
-- **Límite y coste:** cada mensaje de plantilla *utility* cuesta en España unos 2 céntimos (tarifa de Meta, **a confirmar** antes de activar). Se cuentan por local y mes; el panel enseña "N avisos por WhatsApp este mes". El cupo incluido en el precio de reservas es una decisión de precio pendiente (§9). Al llegar al cupo, deja de ofrecerse la casilla hasta el mes siguiente y el email sigue.
+- **Límite y coste:** cada mensaje de plantilla *utility* cuesta en España unos 2 céntimos (tarifa de Meta, **a confirmar** antes de activar). Se cuentan por local y mes; el panel enseña "N avisos por WhatsApp este mes". **Cupo decidido el 4/12/2026: 300 recordatorios al mes incluidos en el módulo de reservas**, sin coste por mensaje para el local (unos 6 € de coste como máximo para Cubierto sobre 44 €). Frente a CoverManager, que cobra 0,15 € por SMS aparte, y Qamarero, que fija los SMS en su propuesta comercial, se vende como "recordatorio por WhatsApp incluido". Al llegar al cupo, deja de ofrecerse la casilla hasta el mes siguiente y el email sigue.
 - **Datos:** el teléfono del comensal se envía a Meta como encargado del tratamiento; se añade a la política de privacidad del local y al registro de encargados, con revisión legal antes del piloto.
 - **Requisitos previos (Manuel):** VPS con n8n, verificación de Cubierto como empresa en Meta, un número nuevo dedicado a los avisos y la aprobación de las dos plantillas.
 - Accesibilidad: el nombre del enlace es "Reservar por WhatsApp (abre WhatsApp)".
@@ -330,7 +332,7 @@ Añadida el 4/12/2026 (antes era fase 2). Como comensal quiero el recordatorio d
 - RES-05: una reserva no recibe dos recordatorios aunque el cron se ejecute dos veces en la ventana.
 - RES-18: sin `whatsappPhone` el enlace no se pinta; un nombre de local con acentos y "&" se codifica bien en `text`; una reserva manual con origen WhatsApp respeta la capacidad y aparece con ese origen en la lista.
 - RES-19: una reserva `NO_SHOW` no recibe el email; un cliente con email de reseña hace 30 días no recibe otro; con `reviewEmailOptOutAt` no se envía; sin `googleReviewUrl` no se puede activar.
-- RES-20: sin la casilla marcada no se crea ningún `whatsapp.template`; con el cupo agotado la casilla no se pinta y el email sale igual; el estado que llega dos veces de n8n se procesa una sola vez.
+- RES-20: sin la casilla marcada no se crea ningún `whatsapp.template`; una reserva genera como mucho un mensaje de WhatsApp; con el cupo agotado la casilla no se pinta y el email sale igual; el estado que llega dos veces de n8n se procesa una sola vez.
 - RES-06: cancelar después del límite → rechazado; token de otra reserva o de otro tenant → no revela datos.
 - Aislamiento: el STAFF del tenant A no puede leer ni modificar reservas del tenant B ni conociendo su `id`.
 
@@ -344,8 +346,8 @@ Añadida el 4/12/2026 (antes era fase 2). Como comensal quiero el recordatorio d
 - [ ] ¿Confirmación manual (`autoConfirm = false`) por defecto en algún tipo de local?
 - [x] ~~¿WhatsApp en el MVP?~~ Decidido el 16/11/2026: solo el enlace "Reservar por WhatsApp" (RES-18), sin API ni coste.
 - [x] ~~Fase 2, avisos por WhatsApp: ¿API directa de Meta o proveedor?~~ Decidido el 4/12/2026: entran en el MVP (RES-20), con la Cloud API de Meta a través de n8n y un número de Cubierto.
-- [ ] RES-20: ¿cuántos avisos por WhatsApp al mes incluye el módulo de reservas? (Propuesta: 300 al mes, unos 6 € de coste como máximo sobre 44 €; por encima, solo email.) ¿Confirmación y recordatorio, o solo el recordatorio para gastar la mitad?
-- [ ] RES-19: base legal del email de reseña (interés legítimo con baja en cada email, o casilla en el formulario). Lo confirma el abogado antes de activarlo.
+- [x] ~~RES-20: cupo y qué mensajes~~ Decidido el 4/12/2026: solo el recordatorio, 300 al mes incluidos; por encima, solo email.
+- [ ] RES-19: validar con el abogado el borrador legal (art. 21.2 LSSI e interés legítimo, casilla para oponerse y baja en cada email): https://claude.ai/artifact/MsbK4V4WkJwwk2GzZuaFZM
 - [ ] Fase 3, reservar dentro de WhatsApp (formulario en el chat conectado a RES-12): requiere conectar el número de cada local a la API (coexistencia con la app de WhatsApp Business) y verificar la empresa en Meta. Decidir cuando lo pidan varios locales.
 - [ ] ¿Se piden alergias en el formulario público o solo las anota el personal? (Implica consentimiento explícito y tratamiento de datos de salud.)
 - [ ] Revisión legal del tratamiento de datos de comensales antes del piloto.

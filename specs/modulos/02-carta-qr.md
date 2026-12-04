@@ -69,6 +69,21 @@ model MenuItem {
   imageAssetId String?                   // llega con las fotos de los platos
   needsReview Boolean @default(false)    // MENU-11: plato importado sin revisar; la carta no se publica hasta revisarlo
   suggestedAllergens Allergen[]          // MENU-11: alérgenos sugeridos por la IA; nunca se copian solos a `allergens`
+}
+
+model MenuImport {                     // MENU-11: una importación; nunca guarda los archivos
+  id         String @id @default(cuid())
+  tenantId   String
+  status     MenuImportStatus            // RUNNING | DONE | FAILED
+  partsTotal Int                         // fotos o grupos de páginas del PDF
+  partsDone  Int @default(0)
+  menuIds    String[]                    // cartas creadas, sin publicar
+  itemCount  Int @default(0)
+  error      String?                     // código, sin datos del local
+  createdById String?
+  createdAt  DateTime @default(now())
+  finishedAt DateTime?
+  @@index([tenantId, createdAt])
   allergens   Allergen[]                 // de la lista cerrada
   mayContain  Allergen[]                 // trazas
   tags        MenuTag[]                  // VEGETARIAN | VEGAN | SPICY | HOUSE_SPECIAL | NEW
@@ -164,12 +179,12 @@ Como OWNER (o Manuel en el alta) quiero hacer fotos a mi carta de papel, o subir
 - **Dónde:** en `/panel/carta`, botón "Crear desde foto o PDF" (también en la pantalla vacía de un local sin cartas). Solo OWNER y con el módulo `MENU`.
 - **Qué se sube:** hasta 8 fotos (JPG, PNG o WebP; en el móvil se puede abrir la cámara) o un PDF de hasta 10 páginas. Las fotos se reducen en el navegador a 2.000 px por el lado largo antes de subirlas; el total no pasa de 4 MB (límite del cuerpo de una función de Vercel). Sin JavaScript, el formulario sube los archivos tal cual con el mismo límite.
 - **La foto no se guarda.** Los archivos viven solo en la memoria de la función mientras se leen y se descartan al terminar, también si falla. No se suben a R2 ni a la base de datos. Si la lectura falla, el dueño los vuelve a subir.
-- **Cómo se lee:** tarea de IA `menu.import` (`04-ia.md` §6), nivel `standard`, `personalData: none`, una llamada por foto o página (hasta 3 a la vez), con un tiempo máximo propio de 90 s por llamada. Va como trabajo `AiJob` con progreso ("Leyendo la página 2 de 4"); el trabajo guarda solo el estado y el resultado, nunca los archivos, así que no se reintenta más tarde: si no se pudo leer, se avisa y se ofrece "Volver a subir".
+- **Cómo se lee:** tarea de IA `menu.import` (`04-ia.md` §6), nivel `standard`, `personalData: none`, una llamada por foto o página (hasta 3 a la vez), con un tiempo máximo propio de 90 s por llamada. Cada importación es una fila `MenuImport` (estado, partes leídas y cartas creadas) que el panel enseña con su progreso ("Leyendo la página 2 de 4"); nunca guarda los archivos, así que no se reintenta más tarde: si no se pudo leer, se avisa y se ofrece "Volver a subir". Una importación que lleva más de 10 minutos en marcha se da por fallida.
 - **Qué devuelve:** cartas, secciones y platos con nombre, descripción (solo si está en la carta: la IA no inventa textos), precios con etiqueta (hasta 4, MENU-03) y nota de precio. Los precios llegan como texto y pasan por el mismo validador del editor (`"12,50 €"` → `1250`); un precio que no se entiende queda vacío y marcado. Un menú del día con precio cerrado se crea como `SET_MENU`.
 - **Resultado:** una carta nueva **sin publicar** (o varias, si la foto tiene "Carta" y "Bebidas"), que se abre en el editor. Nunca se toca una carta que ya existe.
 - **Alérgenos, solo sugeridos (CLAUDE.md §11):** la importación **nunca** rellena `allergens` ni `mayContain`. Si la carta de papel trae alérgenos, o el nombre del plato los deja claros, se guardan como sugerencia (`MenuItem.suggestedAllergens`) y la ficha del plato los enseña con "La IA sugiere: gluten, huevo" y un botón "Marcar estos". Cada plato importado lleva `needsReview = true` hasta que el OWNER guarda su ficha.
 - **Publicar:** una carta con platos sin revisar no se puede publicar; el editor dice cuántos quedan y lleva al primero. Revisar un plato es abrir su ficha y guardar (con la confirmación de "sin alérgenos" de MENU-05 si no marca ninguno).
-- **Límites:** como mucho 5 importaciones al día por local, y cada una cuenta en el presupuesto de IA del local (AI-04). Coste estimado con Sonnet 5.5: unos 2 céntimos por página, unos 6 a 8 céntimos una carta de 4 páginas.
+- **Límites y coste:** como mucho 5 importaciones al día por local. **No cuenta en el presupuesto mensual de IA del local** (decidido el 4/12/2026: Kiwwix y CartaGratis no cobran la carta desde foto; es parte del alta y la paga Cubierto), pero sí en el tope global de la plataforma y queda en `AiUsage` del local. Coste estimado con Sonnet 5.5: unos 2 céntimos por página, unos 6 a 8 céntimos una carta de 4 páginas.
 - **Errores que dicen qué hacer:** foto borrosa o sin texto ("No vemos platos en la foto 3: hazla más de cerca y con luz"), archivo demasiado grande, IA desactivada o sin presupuesto ("Ahora no podemos leer la carta: créala a mano o vuelve a intentarlo mañana").
 - **Demo de venta:** Manuel lo usa en la visita desde un local de demo suyo; la carta del bar que visita es información pública, y se borra al terminar si no firma.
 
@@ -246,6 +261,6 @@ Para que el modelo no lo impida: pedidos en mesa usarán `Table.qrToken` para sa
 
 - [ ] ¿Límite de platos o fotos por plan? (propuesta: sin límite en el MVP, revisar con el uso)
 - [x] ~~¿Cartas de vinos con varios precios por plato (copa / botella)?~~ Sí: hasta 4 precios con etiqueta (28/11/2026).
-- [ ] MENU-11: ¿la importación cuenta en el presupuesto mensual de IA del local (propuesta: sí, cuesta céntimos) o va aparte por ser del alta?
+- [x] ~~MENU-11: ¿la importación cuenta en el presupuesto de IA del local?~~ No: la paga Cubierto como parte del alta, con 5 al día como máximo (4/12/2026).
 - [ ] Coste de traducción con IA: ¿incluido sin límite o con un número de traducciones al mes?
 - [x] ~~MENU-09: ¿se mantiene ocultar precios?~~ No: los precios se ven siempre (28/11/2026).
