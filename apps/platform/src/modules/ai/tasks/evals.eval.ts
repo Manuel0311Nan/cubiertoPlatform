@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { isModelAvailable, readAiConfig, runTask } from "@cubierto/ai";
 import { describe, expect, test } from "vitest";
 import { findAiTask } from ".";
+import { resolveEvalInput } from "./eval-input";
 
 /**
  * AI-08: evals de una tarea contra el modelo real (`pnpm ai:eval <tarea>`). Cada caso de
@@ -50,7 +51,8 @@ describe(`AI-08 · evals de ${taskId || "(sin tarea)"}`, () => {
 
   for (const evalCase of file.cases) {
     test(evalCase.name, async () => {
-      const { result, calls } = await runTask(task, evalCase.input, { config });
+      const input = resolveEvalInput(new URL(`./${folder}/`, import.meta.url), evalCase.input);
+      const { result, calls } = await runTask(task, input, { config });
       spentMicros += calls.reduce((sum, call) => sum + call.costMicros, 0);
       expect(result.ok, result.ok ? "" : result.code).toBe(true);
       if (!result.ok) return;

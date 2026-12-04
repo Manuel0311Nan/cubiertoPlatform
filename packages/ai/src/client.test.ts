@@ -96,6 +96,33 @@ describe("@cubierto/ai · runTask", () => {
     expect(calls[0]).toMatchObject({ status: "timeout" });
   });
 
+  test("MENU-11: los archivos de la tarea llegan al modelo junto al texto", async () => {
+    const withFile = defineTask({
+      ...echo,
+      id: "test.echo-file",
+      buildPrompt: ({ words }) => ({
+        system: "Repite las palabras.",
+        prompt: words.join(" "),
+        files: [{ data: new Uint8Array(2_000).fill(7), mediaType: "image/jpeg" }],
+      }),
+    });
+    const plain = await runTask(echo, input, { config: mockConfig() });
+    const file = await runTask(withFile, input, { config: mockConfig() });
+    expect(file.result).toMatchObject({ ok: true, data: { words: ["HOLA", "MUNDO"] } });
+    // El simulador cuenta los tokens del prompt que recibe: con la imagen, muchos más.
+    expect(file.calls[0]!.inputTokens).toBeGreaterThan(plain.calls[0]!.inputTokens + 1_000);
+  });
+
+  test("MENU-11: una tarea puede pedir más tiempo que el general", async () => {
+    const slow = defineTask({ ...echo, id: "test.echo-slow", timeoutMs: 1_000 });
+    const { result } = await runTask(slow, input, {
+      config: mockConfig({ timeoutMs: 50 }),
+      providerRetries: 0,
+      mock: () => new Promise((resolve) => setTimeout(() => resolve('{"words": ["A", "B"]}'), 200)),
+    });
+    expect(result).toMatchObject({ ok: true });
+  });
+
   test("AI-01: el nivel puede forzarse para probar la conexión", async () => {
     const { result } = await runTask(echo, input, { config: mockConfig(), tier: "advanced" });
     expect(result).toMatchObject({ ok: true, usage: { model: "mock:claude-opus-5-5" } });

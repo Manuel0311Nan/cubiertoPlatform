@@ -1,0 +1,63 @@
+{
+  "task": "menu.import",
+  "version": 1,
+  "about": "AI-08: casos para `pnpm ai:eval menu.import` contra el modelo real. `input.file` es la ruta de un archivo de `fixtures/` (cartas inventadas generadas para las pruebas); el resto de la entrada va tal cual.",
+  "cases": [
+    {
+      "name": "carta con secciones, descripción y S/M",
+      "input": { "file": "fixtures/carta-casa-brezo.jpg", "part": 1, "partsTotal": 1 },
+      "checks": [
+        { "path": "nothingFound", "equals": false },
+        { "path": "menus.0.sections.0.name", "includesAny": ["entrantes"] },
+        { "path": "menus.0.sections.0.items.0.name", "includesAny": ["croquetas"] },
+        { "path": "menus.0.sections.0.items.0.prices.0.price", "includesAny": ["9,50", "9.50"] },
+        { "path": "menus.0.sections.0.items.0.description", "includesAny": ["bechamel"] },
+        { "path": "menus.0.sections.0.items.0.suggestedAllergens", "includesAny": ["gluten", "milk"] },
+        { "path": "menus.0.sections.1.items.0.priceNote", "includesAny": ["s/m"] },
+        { "path": "menus.0.sections.2.items.1.name", "includesAny": ["flan"] }
+      ]
+    },
+    {
+      "name": "vinos con precio de copa y botella",
+      "input": { "file": "fixtures/vinos.png", "part": 1, "partsTotal": 1 },
+      "checks": [
+        { "path": "menus.0.sections.0.items.0.prices.0.label", "includesAny": ["copa"] },
+        { "path": "menus.0.sections.0.items.0.prices.1.label", "includesAny": ["botella"] },
+        { "path": "menus.0.sections.0.items.0.prices.1.price", "includesAny": ["19"] }
+      ]
+    },
+    {
+      "name": "menú del día con precio cerrado",
+      "input": { "file": "fixtures/menu-del-dia.jpg", "part": 1, "partsTotal": 1 },
+      "checks": [
+        { "path": "menus.0.kind", "equals": "SET_MENU" },
+        { "path": "menus.0.setPrice", "includesAny": ["14,50", "14.50"] },
+        { "path": "menus.0.sections.0.items.0.name", "includesAny": ["lentejas"] }
+      ]
+    },
+    {
+      "name": "pizarra oscura y algo torcida",
+      "input": { "file": "fixtures/pizarra.jpg", "part": 1, "partsTotal": 1 },
+      "checks": [
+        { "path": "nothingFound", "equals": false },
+        { "path": "menus.0.sections.0.items.0.name", "includesAny": ["oreja"] },
+        { "path": "menus.0.sections.0.items.0.prices.0.price", "includesAny": ["7"] }
+      ]
+    },
+    {
+      "name": "una imagen que no es una carta",
+      "input": { "file": "fixtures/no-es-carta.jpg", "part": 1, "partsTotal": 1 },
+      "checks": [{ "path": "nothingFound", "equals": true }]
+    },
+    {
+      "name": "PDF: la página 2 continúa la sección de la página 1",
+      "input": { "file": "fixtures/carta-3-paginas.pdf", "pages": { "from": 2, "to": 2 }, "part": 2, "partsTotal": 3 },
+      "checks": [
+        { "path": "menus.0.sections.0.name", "equals": null },
+        { "path": "menus.0.sections.0.items.0.name", "includesAny": ["padrón", "padron"] },
+        { "path": "menus.0.sections.1.name", "includesAny": ["carnes"] },
+        { "path": "menus.0.sections.0.items.0.name", "excludesAll": ["agua"] }
+      ]
+    }
+  ]
+}

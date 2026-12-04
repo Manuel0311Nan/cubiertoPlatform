@@ -7,4 +7,4 @@ export { AI_ERROR_CODES, type AiCallStatus, type AiErrorCode } from "./errors.ts
 export { AI_TIERS, DEFAULT_MODELS, DEFAULT_TIMEOUT_MS, parseModelRef, readAiConfig, resolveMode, type AiConfig, type AiMode, type AiTier, type ModelRef } from "./models.ts";
 export { EUR_PER_USD, MODEL_PRICES, estimateCostMicros, hasKnownPrice, type ModelPrice } from "./pricing.ts";
 export { isModelAvailable } from "./providers/registry.ts";
-export { defineTask, type AiTask } from "./task.ts";
+export { defineTask, type AiFile, type AiPrompt, type AiTask } from "./task.ts";

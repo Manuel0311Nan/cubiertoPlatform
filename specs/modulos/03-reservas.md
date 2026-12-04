@@ -1,6 +1,6 @@
 # 03 · Reservas (`RESERVATIONS`)
 
-**Estado:** Borrador v0.3 · **Fase:** F3 · **Depende de:** `00-plataforma.md`
+**Estado:** Borrador v0.4 (4/12/2026: RES-19 y RES-20) · **Fase:** F3 · **Depende de:** `00-plataforma.md`
 
 ## 1. Objetivo
 
@@ -8,11 +8,11 @@ Que un comensal reserve en menos de un minuto desde la web, Instagram o Google, 
 
 ## 2. Alcance MVP
 
-**Incluye:** turnos y capacidad por franja, página pública y widget incrustable, confirmación inmediata o manual, email de confirmación, recordatorio 24 h antes, cancelación por enlace, vista del día para sala, alta manual de reservas telefónicas y walk-ins, lista de espera simple, fichas básicas de cliente, días cerrados, botón "Reservar por WhatsApp" con enlace (RES-18).
+**Incluye:** turnos y capacidad por franja, página pública y widget incrustable, confirmación inmediata o manual, email de confirmación, recordatorio 24 h antes, cancelación por enlace, vista del día para sala, alta manual de reservas telefónicas y walk-ins, lista de espera simple, fichas básicas de cliente, días cerrados, botón "Reservar por WhatsApp" con enlace (RES-18), **email para pedir la reseña en Google al día siguiente (RES-19)** y **confirmación y recordatorio por WhatsApp (RES-20)**, los dos añadidos el 4/12/2026.
 
 **Incluye también:** plano de sala visual con el estado de cada mesa (RES-15), editor del plano (RES-16) y mesas juntas para grupos (RES-17).
 
-**Fuera de alcance MVP:** asignación automática de mesas (la asignación, también de mesas juntas, es manual), tarjeta en garantía y cobro de no-shows, Reserve with Google, reservar dentro de WhatsApp (bot o formulario de WhatsApp) y avisos por la API de WhatsApp (ver §9), reservas de eventos o menús especiales con prepago, websockets, app móvil, encuestas post-visita.
+**Fuera de alcance MVP:** asignación automática de mesas (la asignación, también de mesas juntas, es manual), tarjeta en garantía y cobro de no-shows, Reserve with Google (el botón de reservar de la ficha de Google con el enlace propio del local sí entra: RES-18), reservar dentro de WhatsApp (bot o formulario de WhatsApp), avisos por WhatsApp al local (RES-04 sigue por email), reservas de eventos o menús especiales con prepago, websockets, app móvil, encuestas post-visita propias (RES-19 solo lleva a Google).
 
 ## 3. Modelo de capacidad (MVP)
 
@@ -41,7 +41,8 @@ model ReservationSettings {
   durationByPartySize Json                     // [{ upTo: 2, minutes: 90 }, { upTo: 6, minutes: 120 }, { upTo: 99, minutes: 150 }]
   cancellationCutoffMinutes Int @default(120)  // hasta cuándo puede cancelar el comensal
   reminderEnabled   Boolean @default(true)
-  whatsappEnabled   Boolean @default(false)   // avisos por WhatsApp: fase 2, no entra en el MVP (§9)
+  whatsappEnabled   Boolean @default(false)   // RES-20: ofrecer confirmación y recordatorio por WhatsApp al comensal
+  reviewRequestEnabled Boolean @default(false) // RES-19: email de reseña al día siguiente; solo con Venue.googleReviewUrl
   whatsappMessage   String?                    // texto prerrellenado del enlace de RES-18 (≤ 200); vacío = texto por defecto
   policyText        String?                    // "Mantenemos la mesa 15 minutos"
 }
@@ -57,9 +58,11 @@ model Shift {
   slotIntervalMinutes Int @default(15)         // 15 | 30
   maxCoversPerSlot   Int
   maxConcurrentCovers Int
-  validFrom          DateTime?
-  validTo            DateTime?
-  active             Boolean @default(true)
+  validFrom          String?                   // "2027-06-01", fecha del local, incluida
+  validTo            String?
+  active             Boolean @default(true)    // false = en pausa: no ofrece huecos
+  position           Int     @default(0)
+  deletedAt          DateTime?                 // quitar un turno es borrado lógico; sus reservas se quedan
   @@index([tenantId, venueId])
 }
 
@@ -70,7 +73,16 @@ model ClosedDate {                           // ya existe desde PLT-04 (cierres 
   date      String                             // "2026-12-25" en hora local
   shiftId   String?                            // null = todo el día
   reason    String?
-  @@unique([venueId, date, shiftId])
+  deletedAt DateTime?                          // borrado lógico: por eso no hay índice único
+}
+
+model RateLimitHit {                           // RES-14: contador por ventana fija; la IP solo como HMAC
+  tenantId    String
+  bucket      String                           // "availability" | "reservation"
+  keyHash     String
+  windowStart DateTime
+  count       Int
+  @@id([tenantId, bucket, keyHash, windowStart])
 }
 
 model Customer {
@@ -83,6 +95,8 @@ model Customer {
   dietaryNotes String?                         // alergias declaradas: solo con consentimiento explícito
   dietaryConsentAt DateTime?
   marketingConsentAt DateTime?
+  reviewEmailOptOutAt DateTime?               // RES-19: no quiere más emails de reseña de este local
+  lastReviewRequestAt DateTime?               // RES-19: como mucho uno cada 90 días
   visitCount  Int @default(0)
   noShowCount Int @default(0)
   createdAt   DateTime @default(now())
@@ -108,6 +122,8 @@ model Reservation {
   cancelTokenHash String @unique
   confirmedAt DateTime?
   cancelledAt DateTime?
+  whatsappOptInAt DateTime?                    // RES-20: el comensal marcó "Avisarme por WhatsApp"
+  reviewRequestedAt DateTime?                  // RES-19: email de reseña enviado (uno por reserva)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   @@unique([tenantId, code])
@@ -230,7 +246,7 @@ Como STAFF quiero ver todas las reservas del día y gestionarlas durante el serv
 
 ### RES-14 · Protección del formulario público
 - Rate limit: 10 consultas de disponibilidad/minuto y 5 reservas/hora por IP y tenant.
-- Campo trampa oculto; Cloudflare Turnstile activable por tenant si hay abuso.
+- Campo trampa oculto; Cloudflare Turnstile activable por tenant si hay abuso. *Hecho el 4/12/2026: límites, campo trampa y tope por teléfono. Turnstile queda para cuando haya abuso: necesita claves de Cloudflare y un script de terceros en la página.*
 - Un mismo teléfono no puede tener más de 2 reservas activas para el mismo día en el mismo local (mensaje claro).
 
 ### RES-15 · Plano de sala en tiempo de servicio
@@ -256,6 +272,7 @@ Como OWNER quiero dibujar mi local una vez con mis mesas reales.
 - Elementos fijos sin reservas: barra, cocina, pared, puerta, columna y texto libre, para que el plano se reconozca.
 - Deshacer/rehacer al menos 20 pasos; "Guardar" valida y guarda todo el plano en una transacción; avisar si se sale con cambios sin guardar.
 - El plano se guarda en coordenadas lógicas (lienzo de 1000 × 1000 por zona), independientes de la pantalla.
+- **Plano sobre una foto del local (MVP, propuesto el 4/12/2026, pendiente de confirmar por Manuel):** cada zona puede llevar de fondo una foto del local hecha desde arriba o desde una esquina (`FloorZone.photoUrl`, con su ancho y alto en píxeles). La foto se encaja en el lienzo de 1000 × 1000 sin deformarse y las mesas se colocan encima, donde están de verdad. En la vista de servicio (RES-15) la foto sale atenuada y las mesas reservadas a la hora elegida se ven encima con su estado, así el personal reconoce la sala a la primera. Sin foto, el plano se dibuja como hasta ahora sobre la cuadrícula. La foto la sube el OWNER o Manuel en el alta (JPEG o PNG, hasta 5 MB, se guarda reducida a 2000 px de lado mayor y sin datos EXIF de ubicación); cambiarla no mueve las mesas.
 - Plantillas de arranque: "Bar con barra y mesas altas", "Restaurante en sala", "Terraza" (opcional en MVP).
 - Solo OWNER; el STAFF ve el plano pero no lo edita.
 
@@ -282,6 +299,29 @@ Como comensal que prefiere WhatsApp quiero escribir al local con un toque; como 
 - Las reservas que se cierran en el chat las apunta el personal con origen WhatsApp (RES-09). Pasan por las mismas reglas de capacidad (RES-12).
 - La conversación ocurre en el WhatsApp del local: no se usa la API de Meta, no hay coste por mensaje y la plataforma no recibe el contenido del chat.
 - Analítica: el clic cuenta como `whatsapp_click` (WEB-10).
+- **Botón de reservar en la ficha de Google (4/12/2026):** en el alta, Manuel pega la URL pública de reservas del local en el enlace de reservas del Perfil de Empresa de Google. Es un paso del alta, sin código ni integración; Reserve with Google sigue fuera del MVP.
+
+### RES-19 · Pedir la reseña en Google al día siguiente
+Añadida el 4/12/2026. Como local quiero más reseñas en Google sin pedirlas una a una; como comensal quiero un solo email, fácil de ignorar o de dar de baja.
+- Se activa en Ajustes de reservas (`reviewRequestEnabled`) y solo si el local tiene `Venue.googleReviewUrl` (Ajustes → El local; URL `https` de Google, validada). Sin enlace, el interruptor explica dónde conseguirlo.
+- El cron diario (`/api/cron/daily`, PLT-08) crea un `OutboxEvent` `reservation.review_request` por cada reserva `COMPLETED` o `SEATED` del día anterior con email, y los envía. Nunca a `NO_SHOW` ni canceladas.
+- Uno por reserva (`reviewRequestedAt`) y como mucho uno cada 90 días por cliente (`Customer.lastReviewRequestAt`), para no cansar a los habituales.
+- Email corto: "Gracias por venir a {local}", botón "Dejar mi opinión en Google" y enlace "No quiero recibir más emails como este" (`reviewEmailOptOutAt`, sin pedir login).
+- **Sin filtrar opiniones:** el mismo email a todos, sin preguntar antes si le gustó para mandar a Google solo a los contentos (lo prohíben las normas de Google sobre reseñas).
+- **Base legal propuesta (4/12/2026):** art. 21.2 de la LSSI (relación previa por la reserva) e interés legítimo, con aviso en el formulario de reserva, casilla "No quiero recibir el email para dejar mi opinión" (`Customer.reviewEmailOptOutAt`) y baja en cada email. Textos de ejemplo en el borrador legal (https://claude.ai/artifact/MsbK4V4WkJwwk2GzZuaFZM). **Antes de activarlo en producción**, el abogado valida los textos (§9).
+- Así lo hace Qamarero: email o SMS tras la visita, directo a Google y sin filtrar por valoración, incluido en sus planes.
+- Coste: el envío de Resend, ya contratado.
+
+### RES-20 · Confirmación y recordatorio por WhatsApp
+Añadida el 4/12/2026 (antes era fase 2). Como comensal quiero el recordatorio donde lo leo; como local quiero menos mesas vacías.
+- **Qué se envía (decidido el 4/12/2026):** solo el **recordatorio** del día anterior va por WhatsApp; la confirmación sale por email y en la pantalla de la reserva (RES-02, RES-03). Así cada reserva gasta un mensaje y no dos.
+- **Quién envía:** un único número de WhatsApp de Cubierto, verificado en Meta (WhatsApp Business Platform, Cloud API), con una plantilla de categoría *utility* aprobada: `reserva_recordatorio`, que siempre nombra al local, la fecha, la hora, las personas y el enlace para cancelar (RES-06). Los locales no conectan su número (eso es la fase 3 de §9).
+- **Consentimiento:** si el local tiene `whatsappEnabled`, el formulario público muestra una casilla **sin marcar**: "Recordármelo también por WhatsApp" (Meta exige que el comensal lo pida). Marcada, se guarda `whatsappOptInAt`. El email de RES-03 y RES-05 sale siempre; WhatsApp va además, no en su lugar.
+- **Cómo sale:** el cron diario, al crear los recordatorios (RES-05), crea además un `OutboxEvent` `whatsapp.template`; el envío llama a n8n (`N8N_WEBHOOK_URL`, firmado con HMAC) y n8n llama a la API de Meta. El estado (enviado, entregado, fallido) vuelve por `/api/webhooks/n8n`, registrado en `ProcessedWebhook`. Si WhatsApp falla, no se reintenta por email: el email ya salió.
+- **Respuestas al número de Cubierto:** respuesta automática de n8n: "Este número solo envía avisos. Para cambiar tu reserva usa el enlace del mensaje o llama al local." Sin guardar el contenido.
+- **Límite y coste:** cada mensaje de plantilla *utility* cuesta en España unos 2 céntimos (tarifa de Meta, **a confirmar** antes de activar). Se cuentan por local y mes; el panel enseña "N avisos por WhatsApp este mes". **Cupo decidido el 4/12/2026: 300 recordatorios al mes incluidos en el módulo de reservas**, sin coste por mensaje para el local (unos 6 € de coste como máximo para Cubierto sobre 44 €). Frente a CoverManager, que cobra 0,15 € por SMS aparte, y Qamarero, que fija los SMS en su propuesta comercial, se vende como "recordatorio por WhatsApp incluido". Al llegar al cupo, deja de ofrecerse la casilla hasta el mes siguiente y el email sigue.
+- **Datos:** el teléfono del comensal se envía a Meta como encargado del tratamiento; se añade a la política de privacidad del local y al registro de encargados, con revisión legal antes del piloto.
+- **Requisitos previos (Manuel):** VPS con n8n, verificación de Cubierto como empresa en Meta, un número nuevo dedicado a los avisos y la aprobación de las dos plantillas.
 - Accesibilidad: el nombre del enlace es "Reservar por WhatsApp (abre WhatsApp)".
 
 **Decisión técnica:** el editor (RES-16) usa **Konva** con `react-konva` (arrastrar, girar y redimensionar con su `Transformer`, eventos táctiles incluidos), cargado solo en esa ruta con `next/dynamic` y `ssr: false`. La vista de servicio (RES-15) se dibuja en **SVG con React**, sin Konva: es solo lectura más toques, pesa menos, se ve nítida a cualquier tamaño y cada mesa es un elemento accesible. Antes de instalar, comprobar que la versión de `react-konva` admite la versión de React del proyecto (react-konva 19.x pide React ≥ 19.3).
@@ -303,6 +343,8 @@ Como comensal que prefiere WhatsApp quiero escribir al local con un toque; como 
 - RES-02/12: concurrencia (ver RES-12); hueco lleno entre consulta y reserva → `SLOT_FULL` con alternativas.
 - RES-05: una reserva no recibe dos recordatorios aunque el cron se ejecute dos veces en la ventana.
 - RES-18: sin `whatsappPhone` el enlace no se pinta; un nombre de local con acentos y "&" se codifica bien en `text`; una reserva manual con origen WhatsApp respeta la capacidad y aparece con ese origen en la lista.
+- RES-19: una reserva `NO_SHOW` no recibe el email; un cliente con email de reseña hace 30 días no recibe otro; con `reviewEmailOptOutAt` no se envía; sin `googleReviewUrl` no se puede activar.
+- RES-20: sin la casilla marcada no se crea ningún `whatsapp.template`; una reserva genera como mucho un mensaje de WhatsApp; con el cupo agotado la casilla no se pinta y el email sale igual; el estado que llega dos veces de n8n se procesa una sola vez.
 - RES-06: cancelar después del límite → rechazado; token de otra reserva o de otro tenant → no revela datos.
 - Aislamiento: el STAFF del tenant A no puede leer ni modificar reservas del tenant B ni conociendo su `id`.
 
@@ -315,7 +357,9 @@ Como comensal que prefiere WhatsApp quiero escribir al local con un toque; como 
 - [ ] Recordatorio: ¿siempre 24 h antes o a una hora fija del día anterior? Propuesta (22/11/2026): a hora fija del día anterior, con el cron diario, para no depender de un cron cada pocos minutos (`00-plataforma.md` PLT-08). Si se quiere 24 h exactas: Vercel Schedules de una sola vez por reserva.
 - [ ] ¿Confirmación manual (`autoConfirm = false`) por defecto en algún tipo de local?
 - [x] ~~¿WhatsApp en el MVP?~~ Decidido el 16/11/2026: solo el enlace "Reservar por WhatsApp" (RES-18), sin API ni coste.
-- [ ] Fase 2, avisos por WhatsApp (confirmación, recordatorio, cancelación): ¿API directa de Meta o proveedor? Meta cobra por mensaje de plantilla; las respuestas en las 24 h siguientes a que escriba el cliente son gratis. Afecta al precio del módulo.
+- [x] ~~Fase 2, avisos por WhatsApp: ¿API directa de Meta o proveedor?~~ Decidido el 4/12/2026: entran en el MVP (RES-20), con la Cloud API de Meta a través de n8n y un número de Cubierto.
+- [x] ~~RES-20: cupo y qué mensajes~~ Decidido el 4/12/2026: solo el recordatorio, 300 al mes incluidos; por encima, solo email.
+- [ ] RES-19: validar con el abogado el borrador legal (art. 21.2 LSSI e interés legítimo, casilla para oponerse y baja en cada email): https://claude.ai/artifact/MsbK4V4WkJwwk2GzZuaFZM
 - [ ] Fase 3, reservar dentro de WhatsApp (formulario en el chat conectado a RES-12): requiere conectar el número de cada local a la API (coexistencia con la app de WhatsApp Business) y verificar la empresa en Meta. Decidir cuando lo pidan varios locales.
 - [ ] ¿Se piden alergias en el formulario público o solo las anota el personal? (Implica consentimiento explícito y tratamiento de datos de salud.)
 - [ ] Revisión legal del tratamiento de datos de comensales antes del piloto.

@@ -88,10 +88,11 @@ export interface GlobalAiState {
  * AI-04: qué impide ejecutar una tarea antes de llamar al proveedor; null si puede ir.
  * `tenant` null = uso interno o del superadmin (solo cuenta el tope global).
  */
-export function checkBeforeRun(task: { id: string; essential?: boolean }, tenant: TenantAiState | null, global: GlobalAiState): AiErrorCode | null {
+export function checkBeforeRun(task: { id: string; essential?: boolean; tenantBudget?: boolean }, tenant: TenantAiState | null, global: GlobalAiState): AiErrorCode | null {
   if (tenant && (!tenant.enabled || tenant.disabledTasks.includes(task.id))) return "AI_DISABLED";
   if (global.budgetMicros !== null && global.spentMicros >= global.budgetMicros && !task.essential) return "AI_BUDGET_EXCEEDED";
-  if (tenant && tenant.spentMicros >= tenant.monthlyBudgetMicros) return "AI_BUDGET_EXCEEDED";
+  // MENU-11: una tarea fuera del presupuesto del local (`tenantBudget: false`) no se corta por él.
+  if (tenant && task.tenantBudget !== false && tenant.spentMicros >= tenant.monthlyBudgetMicros) return "AI_BUDGET_EXCEEDED";
   if (tenant && tenant.callsLastMinute >= RATE_LIMIT_PER_MINUTE) return "AI_RATE_LIMITED";
   return null;
 }

@@ -6,7 +6,7 @@ import { es } from "@/i18n/es";
 import { Alert, ErrorIcon } from "@/ui/forms/field-error";
 import { SubmitButton } from "@/ui/forms/submit-button";
 import { saveItemAction, type ItemFormState } from "../actions";
-import { ALLERGENS, MENU_TAGS } from "../domain/allergens";
+import { ALLERGENS, MENU_TAGS, type AllergenKey } from "../domain/allergens";
 import { LIMITS, type ItemFormValues, type MenuTypeKey } from "../domain/menu";
 import { MAX_PRICES } from "../domain/price";
 
@@ -32,6 +32,8 @@ export function ItemForm({
   sectionName,
   itemId,
   initial,
+  needsReview = false,
+  suggestedAllergens = [],
 }: {
   menuId: string;
   menuType: MenuTypeKey;
@@ -39,6 +41,10 @@ export function ItemForm({
   sectionName: string;
   itemId: string | null;
   initial: ItemFormValues;
+  /** MENU-11: plato importado sin revisar. */
+  needsReview?: boolean;
+  /** MENU-11: sugerencias de la IA; solo se marcan si el dueño pulsa "Marcar estos". */
+  suggestedAllergens?: readonly AllergenKey[];
 }) {
   const [state, formAction] = useActionState<ItemFormState, FormData>(saveItemAction, { status: "idle", values: initial });
   const v = state.values;
@@ -49,6 +55,19 @@ export function ItemForm({
   const [prices, setPrices] = useState(() => v.prices.map((p, i) => ({ ...p, key: i })));
   const [hasAllergens, setHasAllergens] = useState(v.allergens.length > 0);
   const nextKey = useRef(prices.length);
+  // "Marcar estos" solo funciona con JavaScript: sin él, la sugerencia se lee y se marca a mano.
+  const [canApply, setCanApply] = useState(false);
+  useEffect(() => setCanApply(true), []);
+
+  function applySuggested() {
+    const form = formRef.current;
+    if (!form) return;
+    for (const allergen of suggestedAllergens) {
+      const box = form.querySelector<HTMLInputElement>(`input[name="allergens"][value="${allergen}"]`);
+      if (box) box.checked = true;
+    }
+    setHasAllergens(suggestedAllergens.length > 0 || Boolean(form.querySelector('input[name="allergens"]:checked')));
+  }
 
   useEffect(() => {
     if (state.status !== "invalid") return;
@@ -77,6 +96,9 @@ export function ItemForm({
       </h2>
       {itemId ? <input type="hidden" name="id" value={itemId} /> : <input type="hidden" name="sectionId" value={sectionId ?? ""} />}
       {state.status === "invalid" ? <Alert>{es.settings.formError}</Alert> : null}
+      {needsReview ? (
+        <p className="rounded-xl border-2 border-saffron bg-[#fdf6e3] p-3 text-sm leading-snug">{t.reviewHint}</p>
+      ) : null}
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="item-name" className="text-sm font-[650]">
@@ -196,6 +218,19 @@ export function ItemForm({
         </p>
       </div>
 
+      {suggestedAllergens.length > 0 ? (
+        <section aria-labelledby="item-suggested-title" className="flex flex-col gap-2 rounded-xl border border-line bg-[#fdf6e3] p-3">
+          <h3 id="item-suggested-title" className="text-sm font-[700]">
+            {t.suggestedTitle}
+          </h3>
+          <p className="text-sm leading-snug">{t.suggested(suggestedAllergens.map((a) => es.menu.allergens[a]).join(", "))}</p>
+          {canApply ? (
+            <button type="button" className="btn min-h-11 self-start px-3 text-sm" onClick={applySuggested}>
+              {t.applySuggested}
+            </button>
+          ) : null}
+        </section>
+      ) : null}
       <fieldset className="flex flex-col gap-1" aria-describedby="item-allergens-hint">
         <legend className="mb-1 text-sm font-[650]">{t.allergens}</legend>
         <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">

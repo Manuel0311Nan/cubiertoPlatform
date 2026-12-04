@@ -153,6 +153,7 @@ model Venue {
   postalCode String?
   phone     String?
   whatsappPhone String?                    // E.164; con valor, la web y las reservas muestran "Reservar por WhatsApp" (RES-18)
+  googleReviewUrl String?                  // enlace para dejar reseña en Google (RES-19); se edita en Ajustes → El local
   email     String?
   timezone  String @default("Europe/Madrid")
   openingHours Json                        // por día de la semana, varias franjas

@@ -33,6 +33,11 @@ const tenants = [
       whatsappPhone: "+34600000001",
     },
     modules: ["SITE", "MENU", "RESERVATIONS"] as const,
+    // RES-11: comidas todos los días y cenas de jueves a sábado.
+    shifts: [
+      { id: "seed_shift_casa_brezo_lunch", name: "Comidas", daysOfWeek: [1, 2, 3, 4, 5, 6, 7], firstSeating: "13:00", lastSeating: "15:30", slotIntervalMinutes: 15, maxCoversPerSlot: 12, maxConcurrentCovers: 40, position: 0 },
+      { id: "seed_shift_casa_brezo_dinner", name: "Cenas", daysOfWeek: [4, 5, 6], firstSeating: "20:30", lastSeating: "22:30", slotIntervalMinutes: 30, maxCoversPerSlot: 12, maxConcurrentCovers: 40, position: 1 },
+    ],
     users: [
       { id: "seed_user_casa_brezo_owner", email: "duena@casa-brezo.test", name: "Dueña de Casa Brezo", role: "OWNER" },
       { id: "seed_user_casa_brezo_staff", email: "sala@casa-brezo.test", name: "Sala de Casa Brezo", role: "STAFF" },
@@ -52,6 +57,7 @@ const tenants = [
       whatsappPhone: null,
     },
     modules: ["MENU"] as const,
+    shifts: [],
     users: [{ id: "seed_user_el_arco_owner", email: "dueno@el-arco.test", name: "Dueño de El Arco", role: "OWNER" }] as const,
   },
 ];
@@ -94,6 +100,10 @@ async function main(): Promise<void> {
         create: { tenantId: tenant.id, module, status: "ACTIVE", overrideReason: SEED_REASON },
         update: { status: "ACTIVE", overrideReason: SEED_REASON },
       });
+    }
+
+    for (const { id, ...shift } of tenant.shifts) {
+      await tenantDb.shift.upsert({ where: { id }, create: { id, tenantId: tenant.id, venueId, ...shift }, update: shift });
     }
 
     for (const user of tenant.users) {

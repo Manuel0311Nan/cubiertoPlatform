@@ -1,6 +1,6 @@
 # 02 · Carta digital y QR (`MENU`)
 
-**Estado:** v0.3 · **Fase:** F2 (en curso: editor y página pública hechos el 28/11/2026) · **Depende de:** `00-plataforma.md`
+**Estado:** v0.4 (4/12/2026: MENU-11) · **Fase:** F2 (en curso: editor y página pública hechos el 28/11/2026; agotados en servicio, el 29/11/2026; códigos QR y carta en papel, el 4/12/2026) · **Depende de:** `00-plataforma.md`
 
 ## 1. Objetivo
 
@@ -8,7 +8,7 @@ El restaurante publica su carta en el móvil del comensal con un QR, la cambia a
 
 ## 2. Alcance MVP
 
-**Incluye:** varias cartas por local (Carta, Menú del día, Bebidas…), secciones, platos con precio, foto, descripción, alérgenos y etiquetas, estado agotado, disponibilidad por días/horas, traducción asistida a otros idiomas con revisión, QR general y por mesa, PDF imprimible de QR, **carta en papel imprimible (MENU-10)**, página pública rápida sin login.
+**Incluye:** varias cartas por local (Carta, Menú del día, Bebidas…), secciones, platos con precio, foto, descripción, alérgenos y etiquetas, estado agotado, disponibilidad por días/horas, traducción asistida a otros idiomas con revisión, **crear la carta desde una foto o un PDF (MENU-11, añadida el 4/12/2026)**, QR general y por mesa, PDF imprimible de QR, **carta en papel imprimible (MENU-10)**, página pública rápida sin login.
 
 **Fuera de alcance MVP (fase 2):** pedidos en mesa, carrito, pantalla de cocina, pago en mesa, propinas, integración con TPV, variantes con modificadores de precio complejos, inventario.
 
@@ -67,6 +67,23 @@ model MenuItem {
   prices      Json                       // hasta 4: [{ label: "Copa" | null, priceCents: 350 }]; [] en SET_MENU o "según mercado" (28/11/2026)
   priceNote   String?                    // "S/M", "por persona", "según mercado"
   imageAssetId String?                   // llega con las fotos de los platos
+  needsReview Boolean @default(false)    // MENU-11: plato importado sin revisar; la carta no se publica hasta revisarlo
+  suggestedAllergens Allergen[]          // MENU-11: alérgenos sugeridos por la IA; nunca se copian solos a `allergens`
+}
+
+model MenuImport {                     // MENU-11: una importación; nunca guarda los archivos
+  id         String @id @default(cuid())
+  tenantId   String
+  status     MenuImportStatus            // RUNNING | DONE | FAILED
+  partsTotal Int                         // fotos o grupos de páginas del PDF
+  partsDone  Int @default(0)
+  menuIds    String[]                    // cartas creadas, sin publicar
+  itemCount  Int @default(0)
+  error      String?                     // código, sin datos del local
+  createdById String?
+  createdAt  DateTime @default(now())
+  finishedAt DateTime?
+  @@index([tenantId, createdAt])
   allergens   Allergen[]                 // de la lista cerrada
   mayContain  Allergen[]                 // trazas
   tags        MenuTag[]                  // VEGETARIAN | VEGAN | SPICY | HOUSE_SPECIAL | NEW
@@ -154,6 +171,23 @@ Por qué: en la Comunidad de Madrid el local debe ofrecer en todo momento la car
 - Incluye el QR general en una esquina y el texto "También en tu móvil".
 - Tras cambiar un precio, el panel muestra un aviso: "Has cambiado precios: imprime la carta en papel actualizada".
 
+### MENU-11 · Crear la carta desde una foto o un PDF
+Añadida el 4/12/2026 (decisión de Manuel): es lo que más acelera el alta y permite enseñar en la visita la carta del propio bar en el móvil. Kiwwix y CartaGratis ya lo ofrecen.
+
+Como OWNER (o Manuel en el alta) quiero hacer fotos a mi carta de papel, o subir el PDF que ya tengo, y tener la carta montada en minutos para solo revisarla.
+
+- **Dónde:** en `/panel/carta`, botón "Crear desde foto o PDF" (también en la pantalla vacía de un local sin cartas). Solo OWNER y con el módulo `MENU`.
+- **Qué se sube:** hasta 8 fotos (JPG, PNG o WebP; en el móvil se puede abrir la cámara) o un PDF de hasta 10 páginas. Las fotos se reducen en el navegador a 2.000 px por el lado largo antes de subirlas; el total no pasa de 4 MB (límite del cuerpo de una función de Vercel). Sin JavaScript, el formulario sube los archivos tal cual con el mismo límite.
+- **La foto no se guarda.** Los archivos viven solo en la memoria de la función mientras se leen y se descartan al terminar, también si falla. No se suben a R2 ni a la base de datos. Si la lectura falla, el dueño los vuelve a subir.
+- **Cómo se lee:** tarea de IA `menu.import` (`04-ia.md` §6), nivel `standard`, `personalData: none`, una llamada por foto o página (hasta 3 a la vez), con un tiempo máximo propio de 90 s por llamada. Cada importación es una fila `MenuImport` (estado, partes leídas y cartas creadas) que el panel enseña con su progreso ("Leyendo la página 2 de 4"); nunca guarda los archivos, así que no se reintenta más tarde: si no se pudo leer, se avisa y se ofrece "Volver a subir". Una importación que lleva más de 10 minutos en marcha se da por fallida.
+- **Qué devuelve:** cartas, secciones y platos con nombre, descripción (solo si está en la carta: la IA no inventa textos), precios con etiqueta (hasta 4, MENU-03) y nota de precio. Los precios llegan como texto y pasan por el mismo validador del editor (`"12,50 €"` → `1250`); un precio que no se entiende queda vacío y marcado. Un menú del día con precio cerrado se crea como `SET_MENU`.
+- **Resultado:** una carta nueva **sin publicar** (o varias, si la foto tiene "Carta" y "Bebidas"), que se abre en el editor. Nunca se toca una carta que ya existe.
+- **Alérgenos, solo sugeridos (CLAUDE.md §11):** la importación **nunca** rellena `allergens` ni `mayContain`. Si la carta de papel trae alérgenos, o el nombre del plato los deja claros, se guardan como sugerencia (`MenuItem.suggestedAllergens`) y la ficha del plato los enseña con "La IA sugiere: gluten, huevo" y un botón "Marcar estos". Cada plato importado lleva `needsReview = true` hasta que el OWNER guarda su ficha.
+- **Publicar:** una carta con platos sin revisar no se puede publicar; el editor dice cuántos quedan y lleva al primero. Revisar un plato es abrir su ficha y guardar (con la confirmación de "sin alérgenos" de MENU-05 si no marca ninguno).
+- **Límites y coste:** como mucho 5 importaciones al día por local. **No cuenta en el presupuesto mensual de IA del local** (decidido el 4/12/2026: Kiwwix y CartaGratis no cobran la carta desde foto; es parte del alta y la paga Cubierto), pero sí en el tope global de la plataforma y queda en `AiUsage` del local. Coste estimado con Sonnet 5.5: unos 2 céntimos por página, unos 6 a 8 céntimos una carta de 4 páginas.
+- **Errores que dicen qué hacer:** foto borrosa o sin texto ("No vemos platos en la foto 3: hazla más de cerca y con luz"), archivo demasiado grande, IA desactivada o sin presupuesto ("Ahora no podemos leer la carta: créala a mano o vuelve a intentarlo mañana").
+- **Demo de venta:** Manuel lo usa en la visita desde un local de demo suyo; la carta del bar que visita es información pública, y se borra al terminar si no firma.
+
 ### Implementado: editor de la carta (28/11/2026)
 
 MENU-02, MENU-03, MENU-05 (en el editor) y MENU-06 (en el editor), en `/panel/carta` (vista D11), solo para el `OWNER`. Detalle en `specs/progreso.md` (F2, bloque 1). Lo que concreta o cambia:
@@ -178,6 +212,46 @@ MENU-01, MENU-05 y MENU-06 en `app.<PLATFORM_DOMAIN>/c/<slug>` (vistas M3, M4 y 
 - **Imagen al compartir el enlace** (1200 × 630) con el nombre del local. La carta se puede indexar en buscadores; el panel no.
 - **Pendiente**: el selector de idioma (MENU-07), el enlace a reservas (llega con la página de reservas en F3), los colores y el logo de cada local (sin decidir, `diseno/README.md` §2; de momento un tema cálido común) y la vista previa de una carta sin publicar.
 
+### Implementado: agotados en servicio (29/11/2026)
+
+MENU-04 en `/panel/carta/servicio`. Lo que concreta:
+
+- **Quién**: OWNER y STAFF con el módulo MENU. El STAFF que abre "Carta" llega aquí; el editor sigue siendo solo del OWNER.
+- **Qué se ve**: todas las cartas no borradas con sus platos (las publicadas primero, las demás marcadas "Sin publicar"), sin precios ni alérgenos. Un interruptor por plato: encendido = disponible, apagado = agotado.
+- **Guardado**: un toque guarda e invalida `tenant:<id>:menu`, así que la carta pública lo muestra en cuanto se vuelve a pedir (muy por debajo de 60 s).
+- **"Reponer todo"** pide confirmación en la propia página y solo cuenta los platos que se ven (no los de cartas o secciones borradas).
+- Sin JavaScript: un botón "Guardar" por plato y la búsqueda por `?q=`. Con varias personas a la vez, la pantalla se actualiza al volver a ella; no hay refresco en directo.
+
+### Implementado: códigos QR (4/12/2026)
+
+MENU-08 en `/panel/carta/qr` (vista D13, pestaña "Códigos QR" de la carta), solo para el `OWNER`. Lo que concreta:
+
+- **Qué códigos**: el general (`/c/<slug>`) y uno por mesa **activa** (`/c/<slug>?t=<qrToken>`). Una mesa desactivada no tiene QR; la pantalla dice cuántas hay y enlaza a Ajustes → Mesas.
+- **Descargas**: cada código en PNG (1.200 px) o SVG; "Descargar todas las imágenes" (ZIP con PNG y SVG de todos) y "Descargar PDF para imprimir": hojas A4 con cuatro tarjetas A6 (2 × 2, para un portacartas de mesa) y líneas de corte. El general va primero.
+- **Tarjeta**: nombre del local, "Escanea para ver la carta", el QR, "Mesa <etiqueta>" (como en la carta pública), "¿Prefieres la carta en papel? Pídenosla." (el QR es opcional, §MENU-10) y la dirección corta (`app.cubierto.site/c/<slug>`) por si el móvil no lee el código.
+- **QR**: negro sobre blanco, corrección de errores M y margen de 4 módulos. Colores y tipografía de Cubierto (Bricolage) mientras no se decida dónde fija cada local los suyos (`diseno/README.md` §2); la vista D13 dice "con los colores y la tipografía de tu web".
+- **Dirección base**: la de `BETTER_AUTH_URL` (`https://app.cubierto.site` en producción). Un QR descargado en una preview apunta a la preview: imprimir solo desde producción.
+- Las descargas son rutas GET del panel con la sesión (no se cachean) y responden 404 a un código de otro local o de una mesa desactivada.
+
+### Implementado: carta en papel (4/12/2026)
+
+MENU-10 en el editor de cada carta ("Imprimir carta": A4 o A5), solo para el `OWNER`. Lo que concreta:
+
+- **Qué cartas**: solo las publicadas, con los mismos datos que la carta pública (`getPublicMenuData`). Una carta sin publicar dice "Publica la carta para imprimirla".
+- **Qué lleva**: nombre del local y de la carta, descripción, precio del menú del día y su horario; por sección, cada plato con sus precios (con etiqueta y nota, "+" en los suplementos del menú del día), descripción, etiquetas, "Alérgenos: …" o "Sin alérgenos declarados" y las trazas. Al final, el aviso de alérgenos de §6 (MENU-05), el texto propio del local y "Precios con IVA incluido". El QR general arriba a la derecha con "También en tu móvil". Al pie de cada hoja, la fecha de impresión (en la zona del local) y el número de hoja.
+- **Agotados**: un plato agotado hoy sale igual en el papel (el papel dura más que el servicio).
+- **Aviso tras cambiar precios**: al guardar un plato con otros precios o nota de precio, o un menú del día con otro precio, el editor muestra "Has cambiado precios: imprime la carta en papel actualizada" con los enlaces A4 y A5 (solo si la carta está publicada). No se guarda nada: el aviso sale una vez, tras guardar.
+- Una carta por PDF. Colores y tipografía de Cubierto, como los QR (MENU-08).
+
+### Implementado: crear la carta desde foto o PDF (4/12/2026)
+
+MENU-11 en `/panel/carta/importar`, tal como se describe arriba. Lo que concreta:
+
+- **Las partes se juntan en orden:** una página sin título de carta o de sección continúa la última; una carta o sección con el mismo nombre (sin tildes ni mayúsculas) se suma a la que ya existe. Un menú del día sin precio legible se crea como carta normal.
+- **Si una parte falla, falla todo** y no se crea nada: una carta con páginas de menos no se notaría al revisar.
+- **En el editor**, los platos importados llevan "Por revisar" y "Alérgenos sin revisar" (no "Sin alérgenos declarados"); la confirmación de "sin alérgenos" de MENU-05 no viene marcada.
+- **Sin JavaScript** funciona igual: las fotos se suben sin reducir, el progreso se recarga con `<meta http-equiv="refresh">` y "Marcar estos" no aparece (los alérgenos se marcan a mano).
+
 ## 7. Fase 2 (no construir en el MVP)
 
 Para que el modelo no lo impida: pedidos en mesa usarán `Table.qrToken` para saber la mesa, un `Order` con líneas que referencian `MenuItem` y copian nombre y precio en el momento del pedido, una pantalla de sala/cocina en tablet y pago opcional con Stripe Checkout. No crear tablas ni rutas de esto ahora.
@@ -189,11 +263,13 @@ Para que el modelo no lo impida: pedidos en mesa usarán `Table.qrToken` para sa
 - MENU-05: el filtro "sin gluten" oculta platos con `GLUTEN` en `allergens` o en `mayContain`.
 - MENU-06: carta con ventana L–V 13:00–16:00 aparece disponible un martes a las 14:00 en `Europe/Madrid` y no un sábado.
 - MENU-07: editar el nombre en español marca la traducción como `STALE` y la pública vuelve al español.
+- MENU-11: la importación nunca escribe `allergens` ni `mayContain`; una carta con un plato `needsReview` no se publica; `"12,50 €"` en la salida de la IA se guarda como `1250` y `"según mercado"` como nota sin precio; los archivos subidos no quedan en la base de datos ni en el almacén de imágenes; el local B no ve el trabajo de importación del A; con el proveedor `mock` el flujo completo crea una carta sin publicar.
 - MENU-10: un precio cambiado aparece igual en la página pública y en el PDF generado después; el PDF muestra la fecha de generación.
 
 ## 9. Preguntas abiertas
 
 - [ ] ¿Límite de platos o fotos por plan? (propuesta: sin límite en el MVP, revisar con el uso)
 - [x] ~~¿Cartas de vinos con varios precios por plato (copa / botella)?~~ Sí: hasta 4 precios con etiqueta (28/11/2026).
+- [x] ~~MENU-11: ¿la importación cuenta en el presupuesto de IA del local?~~ No: la paga Cubierto como parte del alta, con 5 al día como máximo (4/12/2026).
 - [ ] Coste de traducción con IA: ¿incluido sin límite o con un número de traducciones al mes?
 - [x] ~~MENU-09: ¿se mantiene ocultar precios?~~ No: los precios se ven siempre (28/11/2026).

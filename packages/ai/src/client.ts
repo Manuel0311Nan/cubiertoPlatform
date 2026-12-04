@@ -103,7 +103,19 @@ export async function runTask<I, O>(task: AiTask<I, O>, rawInput: I, options: Ru
   const calls: AiCallRecord[] = [];
   if (candidates.length === 0) return { result: { ok: false, code: "AI_DISABLED" }, calls };
 
-  const { system, prompt } = task.buildPrompt(input);
+  const { system, prompt, files = [] } = task.buildPrompt(input);
+  // Con archivos, el texto va detrás de las imágenes o el PDF en un único mensaje del usuario.
+  const message =
+    files.length === 0
+      ? { prompt }
+      : {
+          messages: [
+            {
+              role: "user" as const,
+              content: [...files.map((file) => ({ type: "file" as const, data: file.data, mediaType: file.mediaType })), { type: "text" as const, text: prompt }],
+            },
+          ],
+        };
   let callNumber = 0;
 
   async function attempt(model: ModelRef): Promise<Attempt<O>> {
@@ -129,11 +141,11 @@ export async function runTask<I, O>(task: AiTask<I, O>, rawInput: I, options: Ru
       const result = await generateText({
         model: languageModel,
         system,
-        prompt,
+        ...message,
         output: Output.object({ schema: task.output }),
         maxOutputTokens: task.maxOutputTokens,
         maxRetries: options.providerRetries ?? 1,
-        timeout: config.timeoutMs,
+        timeout: task.timeoutMs ?? config.timeoutMs,
         abortSignal: options.signal,
       });
       const data = result.output as O;

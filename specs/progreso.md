@@ -1,6 +1,6 @@
 # Progreso de la plataforma
 
-**Última actualización:** 28/11/2026 (F2: carta pública)
+**Última actualización:** 4/12/2026 (F2: carta desde foto o PDF; F3: núcleo de reservas)
 
 Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se han tomado por el camino. Se actualiza en cada PR que añada o cambie funcionalidad (CLAUDE.md §9).
 
@@ -12,7 +12,7 @@ Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se ha
 |---|---|---|
 | **F0** Fundaciones | Monorepo, base de datos, entrada, alta de locales, panel, datos del local, mesas, equipo, base de IA, CI y Sentry | ✅ Hecha (faltan pasos de configuración, abajo) |
 | **F2** Carta QR | `MENU-*` y, al final, la página mínima del local (WEB-16) | 🟡 En curso: editor y carta pública hechos |
-| **F3** Reservas | `RES-*`, empezando por RES-12 | ⏳ Pendiente |
+| **F3** Reservas | `RES-*`, empezando por RES-12 | 🟡 En curso: núcleo hecho (turnos, disponibilidad, reservar sin overbooking) |
 | **Antes del piloto** | Stripe, RGPD, superadmin completo, panel instalable | ⏳ Pendiente |
 | **F1** Webs | "Mi web" con visitas, plantilla, API pública | ⏳ Pendiente |
 | **F5** | Aislamiento, copias, monitorización | ⏳ Pendiente |
@@ -128,7 +128,7 @@ Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
 ### Hecho
 
 #### 1. Editor de la carta · MENU-02, MENU-03, MENU-05, MENU-06 (28/11/2026, PR pendiente)
-- **Carta** en el panel (`/panel/carta`, vista D11), solo para el responsable. El personal ve un aviso: su pantalla de agotados llega con MENU-04.
+- **Carta** en el panel (`/panel/carta`, vista D11), solo para el responsable. El personal va a su pantalla de agotados (MENU-04).
 - **Varias cartas por local** como pestañas ("Carta", "Menú del día", "Bebidas"…): crear, ajustes, publicar / dejar de publicar, duplicar (con secciones y platos, sin publicar), ordenar y eliminar con confirmación.
 - **Menú del día**: precio cerrado y horario (hasta 3 franjas de días y horas en la hora del local).
 - **Secciones** con nombre y nota ("Elige uno"): añadir, editar, ordenar y quitar (con sus platos).
@@ -149,15 +149,44 @@ Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
 - **Imagen al compartir** el enlace (WhatsApp, redes), con el nombre del local. La carta se puede indexar en buscadores.
 - En el editor, botón **"Ver como cliente"**.
 
+#### 3. Agotados en servicio · MENU-04 (29/11/2026, PR pendiente)
+- **`/panel/carta/servicio`** para el personal y el responsable (el personal entra aquí al tocar "Carta"; el responsable, con el botón "Agotados en servicio" del editor). Pensada para el móvil durante el servicio.
+- **Un interruptor por plato**, agrupado por carta y sección (las publicadas primero): un toque y se guarda, y se ve al momento. La carta pública lo muestra como "Agotado hoy" en cuanto se guarda (se invalida su caché).
+- **Contador** de platos agotados, **buscador** por nombre y **"Reponer todo"** con confirmación, que vuelve a dejar disponible todo lo agotado y dice cuántos platos ha repuesto.
+- Funciona sin JavaScript (cada plato con su botón "Guardar" y la búsqueda como formulario GET) y, al volver a la pantalla, pide los datos de nuevo por si otra persona ha marcado algo.
+- Sin migración nueva.
+
+#### 4. Códigos QR · MENU-08 (4/12/2026, PR pendiente)
+- **Carta → Códigos QR** (`/panel/carta/qr`, vista D13), solo para el responsable: el QR general y uno por mesa activa, cada uno con su vista previa y descarga en PNG y SVG.
+- **"Descargar PDF para imprimir"**: hojas A4 con cuatro tarjetas A6 (nombre del local, "Escanea para ver la carta", QR, mesa y dirección corta). **"Descargar todas las imágenes"**: ZIP con todos en PNG y SVG.
+- En Ajustes → Mesas, el aviso "llegan con la carta" pasa a enlazar a los QR.
+- Dependencias nuevas: `qrcode` (dibujo del QR y PNG), `@react-pdf/renderer` (PDF, también para la carta en papel de MENU-10) y `@fontsource/bricolage-grotesque` (Bricolage en archivos estáticos: react-pdf no lee la fuente variable). El ZIP se escribe a mano (sin compresión, con `zlib.crc32`).
+- Sin migración nueva.
+
+#### 5. Carta en papel · MENU-10 (4/12/2026, PR pendiente)
+- En el editor de cada carta publicada, **"Imprimir carta" en A4 o A5**: PDF con secciones, platos, precios con IVA, alérgenos y trazas, el aviso de alérgenos, el QR general con "También en tu móvil" y la fecha de impresión al pie.
+- Mismos datos que la carta del QR: un precio cambiado sale igual en el siguiente PDF.
+- Tras cambiar precios, aviso "Has cambiado precios: imprime la carta en papel actualizada" con los enlaces para imprimir.
+- Sin migración nueva ni dependencias nuevas (usa las de MENU-08).
+
+#### 6. Crear la carta desde una foto o un PDF · MENU-11 (4/12/2026, PR pendiente)
+- **"Crear desde foto o PDF"** en las pestañas de la carta y en la pantalla vacía de un local sin cartas (`/panel/carta/importar`), solo para el responsable.
+- Hasta 8 fotos o un PDF de hasta 10 páginas (4 MB en total). Con JavaScript, las fotos se reducen en el móvil a 2.000 px antes de subirlas; sin él, se suben tal cual.
+- **Las fotos no se guardan:** viven en la memoria de la función mientras se leen (`after()`) y se descartan. `MenuImport` guarda solo estado, progreso y cartas creadas; si la función muere, a los 10 minutos cuenta como fallida.
+- **Tarea de IA `menu.import` v1** (Sonnet 5.5, 90 s por llamada): una llamada por foto o por cada 2 páginas del PDF, 3 a la vez. Primera tarea con archivos: `packages/ai` acepta imágenes y PDF en el prompt (`AiFile`) y un tiempo máximo por tarea. Fuera del presupuesto mensual del local (`tenantBudget: false`), dentro del tope global. 6 evals con cartas inventadas en `fixtures/`.
+- **Juntar las partes:** una página sin títulos continúa la última carta y sección; la misma carta o sección en otra foto se junta (sin tildes ni mayúsculas). Los precios pasan por el validador del editor; lo ilegible ("S/M", "consultar") queda como nota.
+- **Resultado:** cartas nuevas sin publicar y cada plato `needsReview`. Alérgenos **solo sugeridos** (`suggestedAllergens`): la ficha los enseña con "Marcar estos" y nunca se guardan solos. Guardar la ficha revisa el plato; una carta con platos sin revisar no se publica y el editor dice cuántos quedan y lleva al primero.
+- Pantalla de progreso con `<progress>` que se recarga sola cada 3 s (también sin JavaScript); los fallos dicen qué hacer ("Volver a subir" o "Crearla a mano"). Como mucho 5 importaciones al día por local.
+- Migración `20261204120000_menu_import` (`MenuItem.needsReview`, `MenuItem.suggestedAllergens`, `MenuImport` con RLS). Límite del cuerpo de las Server Actions a 4,5 MB.
+- **Falta para usarla con clientes:** `ANTHROPIC_API_KEY` en producción, pasar `pnpm ai:eval menu.import` contra el modelo real y revisar las condiciones de datos de Anthropic (AI-07).
+
 ### Siguiente en F2
-1. Agotados en servicio para el personal (MENU-04). ← siguiente
-2. Códigos QR y carta en papel (MENU-08, MENU-10).
-3. Fotos de los platos.
-4. Traducción con IA y su revisión (MENU-07).
-5. Página mínima del local (WEB-16).
+1. Fotos de los platos (almacén decidido: Cloudflare R2; faltan la cuenta y las claves). ← siguiente
+2. Traducción con IA y su revisión (MENU-07).
+3. Página mínima del local (WEB-16).
 
 ## F3 · Reservas · pendiente
-RES-12 (sin overbooking) primero; después reservar desde la web y el widget, emails, cancelación por enlace, vista del día, plano de sala, clientes, lista de espera y WhatsApp. Aquí llegan el barrido del outbox desde el panel, el cron diario y los recordatorios.
+RES-12 (sin overbooking) primero; después reservar desde la web y el widget, emails, cancelación por enlace, vista del día, plano de sala, clientes, lista de espera y WhatsApp. Aquí llegan el barrido del outbox desde el panel, el cron diario y los recordatorios, el email de reseña (RES-19) y la confirmación y el recordatorio por WhatsApp (RES-20, necesita el VPS con n8n).
 
 ## Antes del piloto · pendiente
 Stripe (PLT-06, PLT-07, `05-pagos.md`), RGPD (PLT-10), superadmin completo (PLT-09) y panel instalable (PLT-12).
@@ -196,6 +225,9 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 | 28/11 | Carta en `app.cubierto.site/c/<local>` | `<local>.cubierto.site` queda para la página del local o la redirección a su web |
 | 28/11 | Hasta 4 precios por plato con etiqueta; no se pueden ocultar los precios | Copa / botella y ración / media son habituales; la normativa exige precios visibles |
 | 28/11 | Ordenar con "Subir / Bajar" antes que arrastrar | Funciona con teclado, lector de pantalla y sin JavaScript; arrastrar queda como mejora |
+| 4/12 | Un turno no cruza la medianoche y la duración se configura en tres tramos (pequeños, medianos y el resto) | Casi ninguna reserva empieza después de las 0:00 (la reserva sí puede acabar después). Tres tramos se rellenan antes que una tabla libre. **A confirmar por Manuel** |
+| 4/12 | Límite de peticiones en una tabla de PostgreSQL (`RateLimitHit`) | Las funciones de Vercel no comparten memoria y no hace falta otro servicio (Redis) |
+| 4/12 | Horas en la zona del local con Intl, sin date-fns-tz | Ya lo usaban la carta y los cierres; una dependencia menos. Los cambios de hora tienen tests |
 
 ## Decisiones pendientes que afectan a lo construido
 - Módulos activos sin pago en el alta (PLT-01).

@@ -18,6 +18,8 @@ export interface MenuSummary {
   setPriceCents: number | null;
   availability: Availability;
   itemCount: number;
+  /** MENU-11: platos importados que el dueño aún no ha revisado. */
+  reviewCount: number;
 }
 
 export interface EditorItem {
@@ -31,6 +33,10 @@ export interface EditorItem {
   mayContain: AllergenKey[];
   tags: MenuTagKey[];
   isAvailable: boolean;
+  /** MENU-11: importado y sin revisar. */
+  needsReview: boolean;
+  /** MENU-11: alérgenos que sugiere la IA; solo se marcan si el dueño los acepta. */
+  suggestedAllergens: AllergenKey[];
 }
 
 export interface EditorSection {
@@ -40,7 +46,7 @@ export interface EditorSection {
   items: EditorItem[];
 }
 
-export interface MenuEditor extends Omit<MenuSummary, "itemCount"> {
+export interface MenuEditor extends Omit<MenuSummary, "itemCount" | "reviewCount"> {
   description: string | null;
   sections: EditorSection[];
 }
@@ -66,6 +72,8 @@ function toItem(item: {
   mayContain: AllergenKey[];
   tags: MenuTagKey[];
   isAvailable: boolean;
+  needsReview: boolean;
+  suggestedAllergens: AllergenKey[];
 }): EditorItem {
   return { ...item, prices: readPrices(item.prices) };
 }
@@ -81,6 +89,8 @@ const itemSelect = {
   mayContain: true,
   tags: true,
   isAvailable: true,
+  needsReview: true,
+  suggestedAllergens: true,
 } as const;
 
 // ─── Cartas ────────────────────────────────────────────────────────────────────
@@ -93,11 +103,20 @@ export async function listMenus(tenantId: string): Promise<MenuSummary[]> {
       orderBy: byPosition,
       select: { id: true, name: true, type: true, isPublished: true, setPriceCents: true, availability: true },
     }),
-    db.menuItem.findMany({ where: { ...alive, section: alive }, select: { section: { select: { menuId: true } } } }),
+    db.menuItem.findMany({ where: { ...alive, section: alive }, select: { needsReview: true, section: { select: { menuId: true } } } }),
   ]);
   const counts = new Map<string, number>();
-  for (const item of items) counts.set(item.section.menuId, (counts.get(item.section.menuId) ?? 0) + 1);
-  return menus.map((menu) => ({ ...menu, availability: readAvailability(menu.availability), itemCount: counts.get(menu.id) ?? 0 }));
+  const toReview = new Map<string, number>();
+  for (const item of items) {
+    counts.set(item.section.menuId, (counts.get(item.section.menuId) ?? 0) + 1);
+    if (item.needsReview) toReview.set(item.section.menuId, (toReview.get(item.section.menuId) ?? 0) + 1);
+  }
+  return menus.map((menu) => ({
+    ...menu,
+    availability: readAvailability(menu.availability),
+    itemCount: counts.get(menu.id) ?? 0,
+    reviewCount: toReview.get(menu.id) ?? 0,
+  }));
 }
 
 /** La carta con sus secciones y platos, en orden. null si no es de este local o está borrada. */
@@ -151,9 +170,17 @@ export async function updateMenu(tenantId: string, menuId: string, input: MenuIn
   return updated.count === 1;
 }
 
-export async function setMenuPublished(tenantId: string, menuId: string, isPublished: boolean): Promise<boolean> {
-  const updated = await getTenantDb(tenantId).menu.updateMany({ where: { id: menuId, ...alive }, data: { isPublished } });
-  return updated.count === 1;
+export type PublishResult = { ok: true } | { ok: false; code: "NOT_FOUND" } | { ok: false; code: "NEEDS_REVIEW"; count: number };
+
+/** MENU-11: una carta con platos importados sin revisar no se publica. Dejar de publicar, siempre. */
+export async function setMenuPublished(tenantId: string, menuId: string, isPublished: boolean): Promise<PublishResult> {
+  const db = getTenantDb(tenantId);
+  if (isPublished) {
+    const pending = await db.menuItem.count({ where: { ...alive, needsReview: true, section: { ...alive, menuId } } });
+    if (pending > 0) return { ok: false, code: "NEEDS_REVIEW", count: pending };
+  }
+  const updated = await db.menu.updateMany({ where: { id: menuId, ...alive }, data: { isPublished } });
+  return updated.count === 1 ? { ok: true } : { ok: false, code: "NOT_FOUND" };
 }
 
 export async function deleteMenu(tenantId: string, menuId: string, now = new Date()): Promise<boolean> {
@@ -204,6 +231,8 @@ export async function duplicateMenu(tenantId: string, menuId: string, copySuffix
           mayContain: item.mayContain,
           tags: item.tags,
           isAvailable: true,
+          needsReview: item.needsReview,
+          suggestedAllergens: item.suggestedAllergens,
         })),
       });
     }
@@ -294,8 +323,9 @@ export async function getSectionContext(tenantId: string, sectionId: string): Pr
   return section ? { id: section.id, menuId: section.menuId, menuType: section.menu.type } : null;
 }
 
+/** Guardar la ficha de un plato es revisarlo (MENU-11): deja de estar pendiente. */
 function itemData(input: ItemInput) {
-  return { ...input, prices: input.prices as unknown as Prisma.InputJsonValue };
+  return { ...input, prices: input.prices as unknown as Prisma.InputJsonValue, needsReview: false };
 }
 
 export async function createItem(tenantId: string, sectionId: string, input: ItemInput): Promise<string | null> {
@@ -330,9 +360,4 @@ export async function moveItem(tenantId: string, itemId: string, direction: Dire
     const siblings = await tx.menuItem.findMany({ where: { sectionId: item.sectionId, ...alive }, orderBy: byPosition, select: { id: true } });
     return moveAmong(siblings, itemId, direction, (id, position) => tx.menuItem.update({ where: { id }, data: { position } }));
   });
-}
-
-/** Precio y nota de los platos (para el aviso de MENU-10 al cambiar precios). */
-export function samePrices(a: PriceOption[], b: PriceOption[]): boolean {
-  return a.length === b.length && a.every((p, i) => p.priceCents === b[i]!.priceCents && p.label === b[i]!.label);
 }

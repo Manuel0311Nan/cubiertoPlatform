@@ -11,6 +11,10 @@ import { MAX_PRICES, parsePriceCents, type PriceOption } from "./price";
 /** Carta del panel. Aquí y no en las acciones: un archivo "use server" solo exporta funciones. */
 export const MENU_PATH = "/panel/carta";
 export const menuPath = (menuId: string) => `${MENU_PATH}/${menuId}`;
+/** MENU-04: pantalla de agotados para el personal (y el OWNER) durante el servicio. */
+export const SERVICE_PATH = `${MENU_PATH}/servicio`;
+/** MENU-08: códigos QR del local (vista D13). */
+export const QR_PATH = `${MENU_PATH}/qr`;
 
 export const MENU_TYPES = ["A_LA_CARTE", "SET_MENU"] as const;
 export type MenuTypeKey = (typeof MENU_TYPES)[number];
@@ -207,7 +211,7 @@ export function parseItemForm(values: ItemFormValues, menuType: MenuTypeKey): { 
   };
 }
 
-export function itemFormValues(item?: ItemInput): ItemFormValues {
+export function itemFormValues(item?: ItemInput & { needsReview?: boolean }): ItemFormValues {
   return {
     name: item?.name ?? "",
     description: item?.description ?? "",
@@ -217,7 +221,7 @@ export function itemFormValues(item?: ItemInput): ItemFormValues {
     mayContain: item?.mayContain ?? [],
     tags: item?.tags ?? [],
     soldOut: item ? !item.isAvailable : false,
-    // Un plato ya guardado sin alérgenos ya se confirmó al guardarlo.
-    noAllergensConfirmed: item ? item.allergens.length === 0 : false,
+    // Un plato ya guardado sin alérgenos ya se confirmó al guardarlo; uno importado (MENU-11), no.
+    noAllergensConfirmed: item && !item.needsReview ? item.allergens.length === 0 : false,
   };
 }

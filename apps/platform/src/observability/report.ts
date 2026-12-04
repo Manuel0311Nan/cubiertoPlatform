@@ -29,3 +29,13 @@ export function reportProblem(message: string, context: ProblemContext = {}): vo
     Sentry.captureMessage(message);
   });
 }
+
+/** Una excepción que se ha recogido para dar un mensaje claro al usuario, pero que alguien tiene que mirar. */
+export function reportException(error: unknown, context: ProblemContext = {}): void {
+  console.error(error);
+  Sentry.withScope((scope) => {
+    if (context.tenantId) scope.setTag("tenantId", context.tenantId);
+    for (const [key, value] of Object.entries(context.tags ?? {})) scope.setTag(key, value);
+    Sentry.captureException(error);
+  });
+}

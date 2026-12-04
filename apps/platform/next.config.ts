@@ -13,6 +13,17 @@ try {
 const nextConfig: NextConfig = {
   // packages/db y packages/ai se usan como código fuente TypeScript.
   transpilePackages: ["@cubierto/db", "@cubierto/ai"],
+  experimental: {
+    // MENU-11: las fotos o el PDF de la carta llegan a la Server Action (hasta 4 MB en total; el
+    // cuerpo de una función de Vercel admite 4,5 MB). El resto de formularios pesan muy poco.
+    serverActions: { bodySizeLimit: "4.5mb" },
+  },
+  // react-pdf (PDF de los QR, MENU-08) carga sus dependencias en Node, sin pasar por el bundler.
+  serverExternalPackages: ["@react-pdf/renderer"],
+  // Las fuentes de los PDF (QR de MENU-08 y carta en papel de MENU-10) se leen del disco en tiempo de ejecución (modules/menu/infra/print/fonts.ts).
+  outputFileTracingIncludes: {
+    "/panel/carta/**": ["./node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin*-{400,700}-normal.woff"],
+  },
 };
 
 // Sentry (00-plataforma §9). Los mapas de código solo se suben si hay SENTRY_AUTH_TOKEN (en

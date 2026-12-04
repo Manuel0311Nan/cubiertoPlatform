@@ -11,6 +11,8 @@ try {
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
 export default defineConfig({
+  // tsconfig deja el JSX a Next ("preserve"); en tests (PDF de MENU-08) lo compila Vite.
+  oxc: { jsx: { runtime: "automatic" } },
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },

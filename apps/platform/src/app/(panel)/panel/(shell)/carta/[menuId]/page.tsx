@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { es } from "@/i18n/es";
 import {
@@ -15,7 +15,8 @@ import {
   setMenuPublishedAction,
 } from "@/modules/menu/actions";
 import { getMenuEditor, listMenus, type EditorItem, type EditorSection, type MenuEditor } from "@/modules/menu/application/editor";
-import { itemFormValues, menuFormValues, menuPath } from "@/modules/menu/domain/menu";
+import { itemFormValues, menuFormValues, menuPath, SERVICE_PATH } from "@/modules/menu/domain/menu";
+import { PAPER_FORMATS, paperMenuPath } from "@/modules/menu/domain/paper-menu";
 import { formatPrice } from "@/modules/menu/domain/price";
 import { describeAvailability, describePrices } from "@/modules/menu/ui/format";
 import { ItemForm } from "@/modules/menu/ui/item-form";
@@ -30,6 +31,7 @@ import { SubmitButton } from "@/ui/forms/submit-button";
 import { SectionHeading, SectionPage } from "@/ui/panel/section-page";
 
 const t = es.menu.editor;
+const p = es.menu.paper;
 
 export const metadata: Metadata = { title: es.menu.metaTitle };
 
@@ -43,6 +45,10 @@ type Params = {
   quitarSeccion?: string;
   quitarPlato?: string;
   panel?: string;
+  /** MENU-10: "1" si el último guardado cambió precios. */
+  precios?: string;
+  /** Con `error=needsReview`: platos sin revisar (MENU-11). */
+  n?: string;
 };
 
 const small = "btn min-h-11 px-3 text-sm";
@@ -77,6 +83,8 @@ function MoveButtons({ action, id, menuId, upLabel, downLabel, first, last }: { 
 }
 
 function AllergenChips({ item }: { item: EditorItem }) {
+  // MENU-11: un plato importado aún no tiene alérgenos revisados; "sin alérgenos" sería falso.
+  if (item.needsReview && item.allergens.length === 0) return <p className="text-sm text-mute">{t.allergensToReview}</p>;
   if (item.allergens.length === 0) return <p className="text-sm text-mute">{t.noAllergens}</p>;
   const names = item.allergens.map((a) => es.menu.allergens[a]);
   return (
@@ -99,6 +107,7 @@ function ItemRow({ item, menu, first, last, selected }: { item: EditorItem; menu
         <Link href={`?plato=${item.id}#ficha`} className={`font-[700] underline-offset-3 hover:underline ${item.isAvailable ? "" : "text-mute line-through"}`}>
           {item.name}
         </Link>
+        {item.needsReview ? <span className="ms-2 rounded-full bg-[#fdf6e3] px-2 py-0.5 text-xs font-[700] ring-1 ring-saffron">{t.toReview}</span> : null}
         <div className="mt-1">
           <AllergenChips item={item} />
         </div>
@@ -203,7 +212,17 @@ function SidePanel({ menu, params }: { menu: MenuEditor; params: Params }) {
   if (editing) {
     return (
       <div className="flex flex-col gap-4">
-        <ItemForm key={editing.item.id} menuId={menu.id} menuType={menu.type} sectionId={null} sectionName={editing.section.name} itemId={editing.item.id} initial={itemFormValues(editing.item)} />
+        <ItemForm
+          key={editing.item.id}
+          menuId={menu.id}
+          menuType={menu.type}
+          sectionId={null}
+          sectionName={editing.section.name}
+          itemId={editing.item.id}
+          initial={itemFormValues(editing.item)}
+          needsReview={editing.item.needsReview}
+          suggestedAllergens={editing.item.needsReview ? editing.item.suggestedAllergens : []}
+        />
         <Link href={`?quitarPlato=${editing.item.id}#ficha`} className="link self-start py-2 text-sm text-tomato-ink">
           {es.menu.itemForm.remove}
         </Link>
@@ -242,7 +261,7 @@ function SidePanel({ menu, params }: { menu: MenuEditor; params: Params }) {
 export default async function MenuEditorPage({ params, searchParams }: { params: Promise<{ menuId: string }>; searchParams: Promise<Params> }) {
   const panel = await requirePanel();
   if (!panel.modules.includes("MENU")) return <SectionPage section="menu" />;
-  if (panel.membership.role !== "OWNER") notFound();
+  if (panel.membership.role !== "OWNER") redirect(SERVICE_PATH);
   const tenantId = panel.membership.tenantId;
   const [{ menuId }, query] = await Promise.all([params, searchParams]);
   // El id de la dirección solo elige una carta: getTenantDb no deja ver las de otro local.
@@ -251,22 +270,55 @@ export default async function MenuEditorPage({ params, searchParams }: { params:
 
   const index = menus.findIndex((m) => m.id === menu.id);
   const availability = describeAvailability(menu.availability);
+  // MENU-10: tras cambiar un precio de una carta publicada, recordar imprimir la de papel.
+  const pricesChanged = query.precios === "1" && menu.isPublished;
   const notice = query.aviso && query.aviso in t.notices ? t.notices[query.aviso as keyof typeof t.notices] : null;
+  // MENU-11: platos importados sin revisar; la carta no se publica hasta revisarlos.
+  const toReview = menu.sections.flatMap((section) => section.items.filter((item) => item.needsReview));
+  const blockedCount = query.error === "needsReview" ? Number.parseInt(query.n ?? "", 10) : NaN;
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <SectionHeading section="menu" />
-        {slug ? (
-          <a href={publicMenuPath(slug)} target="_blank" rel="noopener" className="btn">
-            {t.viewAsCustomer}
-            <span className="sr-only"> {t.opensInNewTab}</span>
-          </a>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={SERVICE_PATH} className="btn">
+            {t.serviceLink}
+          </Link>
+          {slug ? (
+            <a href={publicMenuPath(slug)} target="_blank" rel="noopener" className="btn">
+              {t.viewAsCustomer}
+              <span className="sr-only"> {t.opensInNewTab}</span>
+            </a>
+          ) : null}
+        </div>
       </div>
       <MenuTabs menus={menus} currentId={menu.id} />
-      {notice ? <Notice>{notice}</Notice> : null}
-      {query.error ? <Alert>{t.notFound}</Alert> : null}
+      {pricesChanged ? (
+        <Notice>
+          {notice ? `${notice} ` : null}
+          {p.pricesChanged}{" "}
+          {PAPER_FORMATS.map((format, i) => (
+            <span key={format}>
+              {i > 0 ? " · " : null}
+              <a href={paperMenuPath(menu.id, format)} download className="link font-[700]" aria-label={p.formatLabel(p[format], menu.name)}>
+                {`${p.print} ${p[format]}`}
+              </a>
+            </span>
+          ))}
+        </Notice>
+      ) : notice ? (
+        <Notice>{notice}</Notice>
+      ) : null}
+      {query.error === "needsReview" ? <Alert>{t.needsReview(Number.isFinite(blockedCount) ? blockedCount : toReview.length)}</Alert> : query.error ? <Alert>{t.notFound}</Alert> : null}
+      {toReview.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-saffron bg-[#fdf6e3] p-3 text-sm leading-snug">
+          <p>{t.reviewBanner(toReview.length)}</p>
+          <Link href={`?plato=${toReview[0]!.id}#ficha`} className="btn min-h-11 px-3 text-sm">
+            {t.reviewFirst}
+          </Link>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-line bg-white p-4 md:p-5">
         <div className="flex min-w-[14rem] flex-1 flex-col gap-1">
@@ -302,6 +354,24 @@ export default async function MenuEditorPage({ params, searchParams }: { params:
           <Link href="?panel=eliminar#ficha" className={`${small} text-tomato-ink`}>
             {t.deleteMenu}
           </Link>
+        </div>
+        {/* MENU-10: la carta en papel, de los mismos datos que la del QR. */}
+        <div className="flex w-full flex-col gap-1.5 border-t border-line pt-3">
+          {menu.isPublished ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-[700]">{p.print}</span>
+                {PAPER_FORMATS.map((format) => (
+                  <a key={format} href={paperMenuPath(menu.id, format)} download className={small} aria-label={p.formatLabel(p[format], menu.name)}>
+                    {p[format]}
+                  </a>
+                ))}
+              </div>
+              <p className="max-w-[70ch] text-sm text-mute">{p.printHint}</p>
+            </>
+          ) : (
+            <p className="max-w-[70ch] text-sm text-mute">{p.publishFirst}</p>
+          )}
         </div>
       </div>
 

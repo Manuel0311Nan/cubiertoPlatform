@@ -94,6 +94,27 @@ enum OutboxStatus {
 
 // ─── Plataforma (sin RLS: las usa systemDb) ────────────────────────────────
 
+/// 03-reservas §5
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  SEATED
+  COMPLETED
+  NO_SHOW
+  CANCELLED_BY_CUSTOMER
+  CANCELLED_BY_VENUE
+  WAITLIST
+}
+
+enum ReservationSource {
+  WEB
+  WIDGET
+  PHONE
+  WHATSAPP
+  WALK_IN
+  STAFF
+}
+
 model Tenant {
   id               String       @id @default(cuid())
   /// Usado en app.<PLATFORM_DOMAIN>/c/<slug>, /r/<slug> y <slug>.<PLATFORM_DOMAIN> (PLT-01)
@@ -105,26 +126,34 @@ model Tenant {
   updatedAt        DateTime     @updatedAt @db.Timestamptz(3)
   deletedAt        DateTime?    @db.Timestamptz(3)
 
-  domains        Domain[]
-  modules        TenantModule[]
-  subscriptions  Subscription[]
-  memberships    Membership[]
-  invitations    Invitation[]
-  venues         Venue[]
-  tables         Table[]
-  floorZones     FloorZone[]
-  outboxEvents   OutboxEvent[]
-  auditLogs      AuditLog[]
-  closedDates    ClosedDate[]
+  domains             Domain[]
+  modules             TenantModule[]
+  subscriptions       Subscription[]
+  memberships         Membership[]
+  invitations         Invitation[]
+  venues              Venue[]
+  tables              Table[]
+  floorZones          FloorZone[]
+  outboxEvents        OutboxEvent[]
+  auditLogs           AuditLog[]
+  closedDates         ClosedDate[]
   /// Sesiones con este local como activo (PLT-02)
-  activeSessions Session[]
-  aiSettings     AiSettings?
-  aiUsage        AiUsage[]
-  aiJobs         AiJob[]
-  menus          Menu[]
-  menuSections   MenuSection[]
-  menuItems      MenuItem[]
-  menuSettings   MenuSettings?
+  menuImports         MenuImport[]
+  activeSessions      Session[]
+  aiSettings          AiSettings?
+  aiUsage             AiUsage[]
+  aiJobs              AiJob[]
+  menus               Menu[]
+  menuSections        MenuSection[]
+  menuItems           MenuItem[]
+  menuSettings        MenuSettings?
+  reservationSettings ReservationSettings?
+  shifts              Shift[]
+  customers           Customer[]
+  reservations        Reservation[]
+  reservationTables   ReservationTable[]
+  reservationEvents   ReservationEvent[]
+  rateLimitHits       RateLimitHit[]
 }
 
 model User {
@@ -286,30 +315,34 @@ model Invitation {
 }
 
 model Venue {
-  id            String   @id @default(cuid())
-  tenantId      String
-  name          String
+  id              String   @id @default(cuid())
+  tenantId        String
+  name            String
   /// Opcionales hasta que el dueño los rellene (PLT-04): el alta crea el local vacío (PLT-01)
-  addressLine   String?
-  city          String?
-  postalCode    String?
-  phone         String?
+  addressLine     String?
+  city            String?
+  postalCode      String?
+  phone           String?
   /// E.164; con valor, la web y las reservas muestran "Reservar por WhatsApp" (RES-18)
-  whatsappPhone String?
-  email         String?
-  timezone      String   @default("Europe/Madrid")
+  whatsappPhone   String?
+  email           String?
+  timezone        String   @default("Europe/Madrid")
+  /// Enlace para dejar reseña en Google (RES-19); se edita en Ajustes → El local
+  googleReviewUrl String?
   /// Por día de la semana, varias franjas (PLT-04)
-  openingHours  Json     @default("{}")
-  lat           Float?
-  lng           Float?
-  createdAt     DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+  openingHours    Json     @default("{}")
+  lat             Float?
+  lng             Float?
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
 
-  tenant      Tenant       @relation(fields: [tenantId], references: [id])
-  tables      Table[]
-  floorZones  FloorZone[]
-  closedDates ClosedDate[]
-  menus       Menu[]
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  tables       Table[]
+  floorZones   FloorZone[]
+  closedDates  ClosedDate[]
+  menus        Menu[]
+  shifts       Shift[]
+  reservations Reservation[]
 
   /// Permite claves foráneas (id, tenantId): una mesa no puede colgar del local de otro tenant
   @@unique([id, tenantId])
@@ -342,10 +375,12 @@ model Table {
   createdAt   DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
 
-  tenant    Tenant     @relation(fields: [tenantId], references: [id])
-  venue     Venue      @relation(fields: [venueId, tenantId], references: [id, tenantId])
-  floorZone FloorZone? @relation(fields: [floorZoneId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  tenant       Tenant             @relation(fields: [tenantId], references: [id])
+  venue        Venue              @relation(fields: [venueId, tenantId], references: [id, tenantId])
+  floorZone    FloorZone?         @relation(fields: [floorZoneId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  reservations ReservationTable[]
 
+  @@unique([id, tenantId])
   @@unique([venueId, label])
   @@index([tenantId])
 }
@@ -358,6 +393,8 @@ model ClosedDate {
   venueId   String
   /// "2026-12-25", fecha en la zona horaria del local
   date      String
+  /// null = el local entero; con valor, solo ese turno (RES-11)
+  shiftId   String?
   reason    String?
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
   /// Borrado lógico desde el panel (CLAUDE.md §11)
@@ -365,20 +402,25 @@ model ClosedDate {
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
   venue  Venue  @relation(fields: [venueId, tenantId], references: [id, tenantId])
+  shift  Shift? @relation(fields: [shiftId, tenantId], references: [id, tenantId])
 
   @@index([tenantId, venueId, date])
 }
 
 /// "Sala", "Terraza", "Planta alta"
 model FloorZone {
-  id        String   @id @default(cuid())
-  tenantId  String
-  venueId   String
-  name      String
-  position  Int
+  id          String   @id @default(cuid())
+  tenantId    String
+  venueId     String
+  name        String
+  position    Int
   /// Barra, cocina, paredes, puertas: [{ type, x, y, width, height, rotation, label }]
-  fixtures  Json     @default("[]")
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  fixtures    Json     @default("[]")
+  /// Foto del local de fondo del plano (RES-16, plano sobre foto). Tamaño en píxeles para encajarla en el lienzo de 1000 × 1000.
+  photoUrl    String?
+  photoWidth  Int?
+  photoHeight Int?
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 
   tenant Tenant  @relation(fields: [tenantId], references: [id])
   venue  Venue   @relation(fields: [venueId, tenantId], references: [id, tenantId])
@@ -544,31 +586,64 @@ model MenuSection {
 
 /// MENU-03: un plato o bebida
 model MenuItem {
-  id          String     @id @default(cuid())
-  tenantId    String
-  sectionId   String
-  name        String
+  id                 String     @id @default(cuid())
+  tenantId           String
+  sectionId          String
+  name               String
   /// ≤ 300 caracteres
-  description String?
+  description        String?
   /// Hasta 4 precios en céntimos: [{ label: "Copa" | null, priceCents: 350 }]. Vacío = sin precio (con nota) o incluido en el menú
-  prices      Json       @default("[]")
+  prices             Json       @default("[]")
   /// "S/M", "por persona", "según mercado"
-  priceNote   String?
-  allergens   Allergen[] @default([])
+  priceNote          String?
+  allergens          Allergen[] @default([])
   /// Trazas ("puede contener")
-  mayContain  Allergen[] @default([])
-  tags        MenuTag[]  @default([])
+  mayContain         Allergen[] @default([])
+  tags               MenuTag[]  @default([])
   /// false = "Agotado" (MENU-04): se muestra, no se oculta
-  isAvailable Boolean    @default(true)
-  position    Int
-  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
-  deletedAt   DateTime?  @db.Timestamptz(3)
+  isAvailable        Boolean    @default(true)
+  /// MENU-11: plato importado de una foto o un PDF que el OWNER aún no ha revisado. Con alguno, la carta no se publica
+  needsReview        Boolean    @default(false)
+  /// MENU-11: alérgenos que sugiere la IA. Nunca se copian solos a `allergens` (CLAUDE.md §11)
+  suggestedAllergens Allergen[] @default([])
+  position           Int
+  createdAt          DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @db.Timestamptz(3)
+  deletedAt          DateTime?  @db.Timestamptz(3)
 
   tenant  Tenant      @relation(fields: [tenantId], references: [id])
   section MenuSection @relation(fields: [sectionId, tenantId], references: [id, tenantId])
 
   @@index([tenantId, sectionId])
+}
+
+/// MENU-11: una importación de la carta desde fotos o un PDF. Los archivos no se guardan nunca:
+/// solo el estado, el progreso y las cartas que ha creado
+model MenuImport {
+  id          String           @id @default(cuid())
+  tenantId    String
+  status      MenuImportStatus @default(RUNNING)
+  /// Partes que se leen (una foto o unas páginas del PDF) y cuántas van
+  partsTotal  Int
+  partsDone   Int              @default(0)
+  /// Cartas creadas (sin publicar), en orden
+  menuIds     String[]         @default([])
+  itemCount   Int              @default(0)
+  /// Código del fallo (AI_BUDGET_EXCEEDED, NOTHING_FOUND…), sin datos del local
+  error       String?
+  createdById String?
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  finishedAt  DateTime?        @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, createdAt])
+}
+
+enum MenuImportStatus {
+  RUNNING
+  DONE
+  FAILED
 }
 
 /// Ajustes de la carta del local. Sin fila = valores por defecto
@@ -581,4 +656,191 @@ model MenuSettings {
   updatedAt           DateTime @updatedAt @db.Timestamptz(3)
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
+}
+
+// ─── Reservas (03-reservas.md) ─────────────────────────────────────────────
+
+/// RES-11: reglas de reserva del local (una fila por tenant; MVP: un local por tenant)
+model ReservationSettings {
+  tenantId                  String   @id
+  venueId                   String
+  /// false → las reservas online entran como PENDING
+  autoConfirm               Boolean  @default(true)
+  minAdvanceMinutes         Int      @default(60)
+  maxAdvanceDays            Int      @default(60)
+  /// Grupos mayores: "llámanos" (RES-01)
+  maxOnlinePartySize        Int      @default(8)
+  /// [{ upTo: 2, minutes: 90 }, { upTo: 6, minutes: 120 }, { upTo: 99, minutes: 150 }]
+  durationByPartySize       Json     @default("[{\"upTo\":2,\"minutes\":90},{\"upTo\":6,\"minutes\":120},{\"upTo\":99,\"minutes\":150}]")
+  /// Hasta cuándo puede cancelar el comensal (RES-06)
+  cancellationCutoffMinutes Int      @default(120)
+  reminderEnabled           Boolean  @default(true)
+  whatsappEnabled           Boolean  @default(false)
+  /// RES-19: email para pedir la reseña en Google al día siguiente; solo con Venue.googleReviewUrl
+  reviewRequestEnabled      Boolean  @default(false)
+  /// Texto del enlace de RES-18 (≤ 200); null = texto por defecto
+  whatsappMessage           String?
+  /// "Te guardamos la mesa 15 minutos"
+  policyText                String?
+  updatedAt                 DateTime @updatedAt @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+}
+
+/// RES-11: turno con sus huecos y sus dos límites de capacidad (03-reservas §3)
+model Shift {
+  id                  String    @id @default(cuid())
+  tenantId            String
+  venueId             String
+  /// "Comidas", "Cenas"
+  name                String
+  /// 1 = lunes … 7 = domingo
+  daysOfWeek          Int[]
+  /// "13:00", hora del local
+  firstSeating        String
+  lastSeating         String
+  /// 15 | 30
+  slotIntervalMinutes Int       @default(15)
+  /// Cubiertos que pueden empezar en un mismo hueco
+  maxCoversPerSlot    Int
+  /// Cubiertos sentados a la vez
+  maxConcurrentCovers Int
+  /// Fechas del local "AAAA-MM-DD", incluidas; null = sin límite
+  validFrom           String?
+  validTo             String?
+  active              Boolean   @default(true)
+  position            Int       @default(0)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt           DateTime? @db.Timestamptz(3)
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  venue        Venue         @relation(fields: [venueId, tenantId], references: [id, tenantId])
+  closedDates  ClosedDate[]
+  reservations Reservation[]
+
+  @@unique([id, tenantId])
+  @@index([tenantId, venueId])
+}
+
+/// RES-13: ficha del comensal; los datos son del local (encargado del tratamiento)
+model Customer {
+  id                  String    @id @default(cuid())
+  tenantId            String
+  name                String
+  /// E.164
+  phone               String?
+  email               String?
+  /// Notas internas del personal
+  notes               String?
+  /// Dato de salud: solo con consentimiento explícito (RES-13)
+  dietaryNotes        String?
+  dietaryConsentAt    DateTime? @db.Timestamptz(3)
+  marketingConsentAt  DateTime? @db.Timestamptz(3)
+  /// RES-19: no quiere más emails de reseña de este local
+  reviewEmailOptOutAt DateTime? @db.Timestamptz(3)
+  /// RES-19: como mucho uno cada 90 días
+  lastReviewRequestAt DateTime? @db.Timestamptz(3)
+  visitCount          Int       @default(0)
+  noShowCount         Int       @default(0)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
+  anonymizedAt        DateTime? @db.Timestamptz(3)
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  reservations Reservation[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, phone])
+  @@index([tenantId, email])
+}
+
+model Reservation {
+  id                String            @id @default(cuid())
+  tenantId          String
+  venueId           String
+  /// 6 caracteres legibles, único por tenant: "K7M2QX"
+  code              String
+  customerId        String
+  /// UTC
+  startsAt          DateTime          @db.Timestamptz(3)
+  durationMinutes   Int
+  partySize         Int
+  status            ReservationStatus
+  source            ReservationSource
+  /// Lo que escribe el comensal (≤ 500)
+  customerComment   String?
+  staffNotes        String?
+  shiftId           String
+  /// Solo el hash del token del enlace para cancelar (RES-06)
+  cancelTokenHash   String            @unique
+  confirmedAt       DateTime?         @db.Timestamptz(3)
+  cancelledAt       DateTime?         @db.Timestamptz(3)
+  /// RES-20: el comensal pidió el recordatorio por WhatsApp
+  whatsappOptInAt   DateTime?         @db.Timestamptz(3)
+  /// RES-19: email de reseña enviado (uno por reserva)
+  reviewRequestedAt DateTime?         @db.Timestamptz(3)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @db.Timestamptz(3)
+
+  tenant   Tenant             @relation(fields: [tenantId], references: [id])
+  venue    Venue              @relation(fields: [venueId, tenantId], references: [id, tenantId])
+  customer Customer           @relation(fields: [customerId, tenantId], references: [id, tenantId])
+  shift    Shift              @relation(fields: [shiftId, tenantId], references: [id, tenantId])
+  tables   ReservationTable[]
+  events   ReservationEvent[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, code])
+  @@index([tenantId, venueId, startsAt])
+  @@index([tenantId, status])
+  @@index([tenantId, customerId])
+}
+
+/// Mesas asignadas; varias filas = mesas juntas (RES-17)
+model ReservationTable {
+  tenantId      String
+  reservationId String
+  tableId       String
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id])
+  reservation Reservation @relation(fields: [reservationId, tenantId], references: [id, tenantId])
+  table       Table       @relation(fields: [tableId, tenantId], references: [id, tenantId])
+
+  @@id([reservationId, tableId])
+  @@index([tenantId, tableId])
+}
+
+/// Historial de cambios de una reserva (03-reservas §5)
+model ReservationEvent {
+  id            String   @id @default(cuid())
+  tenantId      String
+  reservationId String
+  /// "created", "status_changed", "edited"…
+  type          String
+  /// null = comensal o sistema
+  actorUserId   String?
+  data          Json?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id])
+  reservation Reservation @relation(fields: [reservationId, tenantId], references: [id, tenantId])
+
+  @@index([tenantId, reservationId])
+}
+
+/// RES-14: contador por ventana de tiempo para limitar peticiones públicas por IP y local.
+/// La IP no se guarda: solo un hash con secreto.
+model RateLimitHit {
+  tenantId    String
+  /// "availability", "reservation"
+  bucket      String
+  keyHash     String
+  windowStart DateTime @db.Timestamptz(3)
+  count       Int      @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@id([tenantId, bucket, keyHash, windowStart])
+  @@index([tenantId, windowStart])
 }

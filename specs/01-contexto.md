@@ -70,7 +70,7 @@ Decisiones recientes en reservas:
 - **RES-15:** plano de sala en el servicio con estado de cada mesa (libre, llega pronto, ocupada) y acciones de un toque.
 - **RES-16:** editor del plano para el dueño (cuadrícula, girar en pasos de 15°, barra/cocina/paredes, deshacer).
 - **RES-17 (decidido el 13/11/2026):** **si se juntan mesas, se reservan juntas.** Una reserva puede tener varias mesas (`ReservationTable`); comparten estado y acciones; las personas cuentan una vez.
-- **RES-18 (decidido el 16/11/2026):** **WhatsApp en el MVP = solo un enlace.** Botón "Reservar por WhatsApp" (wa.me con mensaje prerrellenado) en la web y en la página de reservas; lo que se cierra en el chat lo apunta el personal con origen WhatsApp. Avisos por la API de WhatsApp (fase 2) y reservar dentro del chat (fase 3) quedan pendientes.
+- **RES-18 (decidido el 16/11/2026):** **WhatsApp en el MVP = solo un enlace.** Botón "Reservar por WhatsApp" (wa.me con mensaje prerrellenado) en la web y en la página de reservas; lo que se cierra en el chat lo apunta el personal con origen WhatsApp. Reservar dentro del chat (fase 3) queda pendiente. **Cambiado el 4/12/2026:** la confirmación y el recordatorio por la API de WhatsApp entran en el MVP (RES-20).
 
 ## 6. Estructura del proyecto
 

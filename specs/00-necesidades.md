@@ -22,7 +22,7 @@ Una plataforma para bares y restaurantes de Alcalá de Henares y el Corredor del
 | API pública de datos del local y ficha de cada web en el superadmin | Webs de los locales y Manuel | WEB-13, WEB-14 | F1 | Por empezar |
 | Formulario de contacto de las webs de los locales | Comensales y local | `modulos/06-formulario-contacto.md` (FORM-01 a FORM-08) | F1 | Probado en la web comercial |
 | Carta digital con QR | Comensales | `modulos/02-carta-qr.md` (MENU-01 a MENU-10) | F2 | Diseñado (D2, M3–M4) |
-| Reservas, plano de sala, mesas juntas, enlace de WhatsApp | Comensales y sala | `modulos/03-reservas.md` (RES-01 a RES-18) | F3 | Diseñado (D3–D4, D7–D10, M5–M9) |
+| Reservas, plano de sala, mesas juntas, enlace de WhatsApp, email de reseña y avisos por WhatsApp | Comensales y sala | `modulos/03-reservas.md` (RES-01 a RES-20) | F3 | Diseñado (D3–D4, D7–D10, M5–M9) |
 | Web comercial | Dueños de locales (venta) | Repo `zoenlab-web` | — | Hecha, con marca Cubierto |
 
 Las vistas citadas (M1…, D1…) están en `diseno/`.
@@ -56,12 +56,12 @@ Antes de contratar, comprobar el precio vigente de cada plan.
 | Programa de facturación Veri\*factu | Registrar las facturas (BILL-13) | — | Antes del 1/7/2027 | Por decidir con el gestor |
 | Sentry | Errores con `tenantId` | Gratuito al empezar | F0 | Integrado (27/11/2026); falta crear la cuenta y poner el DSN en Vercel |
 | Anthropic (API) | IA: traducción de la carta y tareas futuras | Pago por uso, con presupuesto | F2 (en F0, simulador) | Pendiente |
-| Almacén de imágenes | Fotos de carta y web | Vercel Blob o Cloudflare R2 | F1 | Por decidir |
+| Almacén de imágenes | Fotos de carta y web | Cloudflare R2: gratis hasta 10 GB y sin coste por descarga | F2 (fotos de los platos) | **Decidido (29/11/2026): R2**, por ser compatible con S3: se puede seguir usando o mover a un almacén S3 propio si la plataforma pasa al VPS. En la base de datos se guarda la clave de cada foto, no la URL, y se sirven desde un subdominio propio (p. ej. `img.cubierto.site`). Falta crear la cuenta, el bucket y las claves |
 | Umami | Analítica sin cookies de las webs de locales y del informe mensual de visitas (`modulos/01-webs.md`); también la web comercial | Cloud gratuito para la web comercial; para los locales, **autoalojado en el VPS** (sin límite de webs, API para el alta automática) o Cloud Pro | Ya (web comercial) · F1 (locales) | Plan gratuito de Umami Cloud abierto, región de la UE. Decidir dónde van las webs de los locales antes de F1 |
-| VPS Hostinger con Coolify | n8n, Umami, web comercial y, a largo plazo, la plataforma (`anexos/alojamiento-vps.md`) | KVM 2, Fráncfort, plantilla de Coolify | Plan en `anexos/plan-vps-hostinger.md` | **Sin contratar.** El VPS de n8n no llegó a crearse |
+| VPS Hostinger con Coolify | n8n, Umami, web comercial y, a largo plazo, la plataforma (`anexos/alojamiento-vps.md`) | KVM 2, Fráncfort, plantilla de Coolify | Plan en `anexos/plan-vps-hostinger.md` | **Sin contratar.** El VPS de n8n no llegó a crearse. Hace falta antes de los avisos por WhatsApp (RES-20, F3) |
 | n8n | Informes y automatizaciones (WhatsApp, recordatorios) | Autoalojado en el VPS | F0 | Pendiente del VPS. El formulario de la web comercial ya no lo usa: va por una función y Resend |
 | Monitor de disponibilidad | Avisar al móvil si se cae una página pública | — | F5 | Pendiente |
-| WhatsApp Business (API) | Nada en el MVP: solo enlace `wa.me` (RES-18) | — | Fase 2 | No hace falta ahora |
+| WhatsApp Business Platform (Cloud API de Meta) | Confirmación y recordatorio de reservas (RES-20) | Pago por mensaje de plantilla *utility*: unos 2 céntimos en España (a confirmar) | F3 | **Entra en el MVP (4/12/2026).** Falta verificar Cubierto en Meta, un número nuevo para los avisos y aprobar las plantillas |
 
 ## 5. Variables de entorno de la plataforma
 
@@ -83,7 +83,7 @@ Lista de partida; se completa en cada PR que añada una.
 | `N8N_WEBHOOK_URL` | Avisos y automatizaciones | F0 |
 | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` (el mismo valor); `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` para subir mapas de código | Errores | F0 |
 | `ANTHROPIC_API_KEY`, `AI_MODEL_FAST`, `AI_MODEL_STANDARD`, `AI_MODEL_ADVANCED`, `AI_GLOBAL_BUDGET_EUR` | Servicio de IA (`modulos/04-ia.md`) | F0 (con `mock`) |
-| Credenciales del almacén de imágenes | Subida de fotos | F1 |
+| Credenciales de Cloudflare R2 (cuenta, bucket, clave de acceso y secreto; dominio de las imágenes) | Subida de fotos | F2 |
 | Credenciales de Umami | Alta automática de webs | F1 |
 
 ## 6. Lo que falta del lado del negocio
@@ -107,6 +107,7 @@ Lista de partida; se completa en cada PR que añada una.
 | 14/11/2026 | Nombre: Cubierto | `01-contexto.md` §2 |
 | 15/11/2026 | Logo: marco abierto + tenedor + hoja azafrán; nombre en Bricolage Grotesque | `diseno/marca/` |
 | 16/11/2026 | WhatsApp en el MVP: solo el enlace "Reservar por WhatsApp" (RES-18) | `modulos/03-reservas.md` |
+| 4/12/2026 | Entran en el MVP, a partir de la comparativa con Qamarero y Kiwwix: crear la carta desde una foto o un PDF (MENU-11), email de reseña en Google (RES-19), confirmación y recordatorio por WhatsApp por la API de Meta y n8n (RES-20, sustituye a la decisión del 16/11 para los avisos), botón de reservar en la ficha de Google (paso del alta) y calculadora de precio en la web comercial. Además: por WhatsApp solo el recordatorio, 300 al mes incluidos; la importación de la carta no cuenta en el presupuesto de IA del local | `modulos/02-carta-qr.md`, `modulos/03-reservas.md` |
 | 16/11/2026 | Web comercial y plataforma en proyectos y despliegues separados, mismo monorepo cuando arranque F0 | `02-arquitectura.md` §1 y §8 |
 | 16/11/2026 | `PLATFORM_DOMAIN = cubierto.site`; panel en `app.cubierto.site` | `02-arquitectura.md` §4 |
 | 16/11/2026 | Un solo panel; desde la web del local, `/panel` redirige y hay enlace "Acceso del equipo" en el pie | PLT-11, `02-arquitectura.md` §5 |
@@ -167,7 +168,7 @@ Las que condicionan el arranque o algo que luego cuesta cambiar. El resto está 
 **Antes de F3**
 - [ ] ¿Se piden alergias en el formulario público de reservas? Implica datos de salud. (`modulos/03-reservas.md`)
 - [ ] Recordatorio: ¿24 h antes o a una hora fija del día anterior? (`modulos/03-reservas.md`)
-- [ ] Fase 2 de WhatsApp (avisos por la API): proveedor y cómo se cobra. (`modulos/03-reservas.md`)
+- [ ] Email de reseña (RES-19): validar con el abogado el borrador legal. (`modulos/03-reservas.md`)
 
 ## 9. Orden de construcción
 
