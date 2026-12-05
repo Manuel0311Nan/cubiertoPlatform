@@ -196,8 +196,18 @@ RES-12 (sin overbooking) primero; después reservar desde la web y el widget, em
 - **Entra sin reserva** (walk-in, solo el día de hoy): personas y nombre opcional; queda sentada a la hora actual, en el turno abierto o el más cercano. No mira la capacidad (ya están dentro) y no sale en Clientes si no tiene teléfono ni email.
 - **Lista de espera** (RES-10): en la página pública, bajo cada turno con alguna hora completa, "¿No hay hora que te venga bien? Apúntate a la lista de espera". El comensal elige la hora que prefiere y deja sus datos; no ocupa plazas. Una vez por teléfono, turno y día. En la sala, "Confirmar reserva" a esa hora u otra del turno (vuelve a mirar la capacidad con el cerrojo; el OWNER puede forzar) o "Descartar".
 - **Clientes** (`/panel/clientes`, RES-13): búsqueda por nombre, teléfono (también con espacios o a trozos) o email, sin datos de salud. Ficha con contacto, visitas, no presentados, alergias (solo con consentimiento), notas internas e historial de reservas. "Anonimizar cliente", solo OWNER: borra nombre, teléfono, email, notas, alergias y los comentarios de sus reservas, y conserva las reservas.
-- **Avisos al comensal:** confirmar una pendiente o una de la lista de espera, rechazarla o cancelar una confirmada devuelve qué aviso toca (`confirmed`, `rejected`, `cancelled`). Lo guarda en el outbox el hilo de avisos (RES-03), en el sitio marcado dentro de la transacción.
+- **Avisos al comensal:** confirmar una pendiente o una de la lista de espera, rechazarla o cancelar una confirmada devuelve qué aviso toca (`confirmed`, `rejected`, `cancelled`). Se guarda en el outbox dentro de la misma transacción (ver "Avisos de reservas", abajo).
 - Sin migración nueva ni dependencias nuevas. 25 tests nuevos (incluido aislamiento entre locales y 10 confirmaciones a la vez desde la lista de espera por el último hueco).
+
+#### Avisos de reservas · RES-03 a RES-06, RES-19, PLT-08 (4/12/2026, rama `feat/res-03-avisos`)
+- **Al reservar (RES-03, RES-04):** el evento `reservation.created` sale justo después del commit (`after()`). Email al comensal ("Reserva confirmada" o "Hemos recibido tu solicitud") con fecha, hora, personas, código, política, dirección con mapa y enlace para cancelar; aviso al local solo de las reservas online (web y widget), al email del local o, si no tiene, a los OWNER, con los datos del comensal y el enlace al panel.
+- **Cambios desde la sala:** `changeReservationStatus` y `confirmFromWaitlist` guardan el aviso (`confirmed`, `rejected`, `cancelled`) con `enqueueReservationNotice` en la transacción del cambio, y las acciones lo envían con `after()`. Las reservas por teléfono o WhatsApp mandan la confirmación si tienen email; los walk-ins y la lista de espera, nada hasta confirmarse.
+- **Cancelar con el enlace (RES-06):** `app.<dominio>/r/<slug>/cancelar/<token>`. Hasta el límite del local cancela, libera la capacidad y avisa al comensal y al local; después, "Llama al restaurante". Un token usado, inventado o de otro local muestra "Este enlace ya no sirve" sin datos.
+- **Cron diario (PLT-08):** `/api/cron/daily`, programado en `vercel.json` a las 8:00 UTC. Crea los recordatorios de mañana (RES-05) y los emails de reseña de ayer (RES-19) y barre el outbox. Repetirlo no duplica: el recordatorio tiene un id fijo por reserva y la reseña marca `reviewRequestedAt` y `lastReviewRequestAt` en la misma transacción.
+- **Barrido oportunista:** el panel y la página pública de reservas barren 5 eventos con `after()`, como mucho una vez por minuto por instancia.
+- **Email de reseña (RES-19):** "Enlace para dejar reseña en Google" en Ajustes → El local (solo `https` de Google) e interruptor en Ajustes → Reservas → Avisos, que sin enlace no se puede marcar. El formulario de reserva muestra el aviso y la casilla "No quiero recibir el email para dejar mi opinión". Baja sin login en `/r/<slug>/baja-resenas/<token>` con un botón. Textos del borrador legal, **pendientes del abogado**: el interruptor sale apagado.
+- **Sin cambios de esquema:** las columnas ya estaban en la migración de reservas.
+- Código: `modules/reservations/domain/notices.ts`, `application/{notices,cancel,daily,review}.ts`, `notifications/application/handlers/reservations.ts`, `notifications/domain/templates/reservation-emails.ts`, `app/api/cron/daily`.
 
 ## Antes del piloto · pendiente
 Stripe (PLT-06, PLT-07, `05-pagos.md`), RGPD (PLT-10), superadmin completo (PLT-09) y panel instalable (PLT-12).
@@ -242,6 +252,11 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 | 4/12 | La sala se refresca con `router.refresh()` cada 20 s, sin TanStack Query | Una dependencia menos y sin ruta de API que repita la consulta de la página; los formularios conservan lo escrito |
 | 4/12 | Lista de espera ofrecida en cada turno con alguna hora completa, no solo cuando no queda ninguna | Quien quiere las 14:00 no se conforma con las 15:30. **A confirmar por Manuel** |
 | 4/12 | Anonimizar un cliente borra también los comentarios de sus reservas | Son texto libre suyo y pueden llevar una alergia o un nombre |
+| 4/12 | El token para cancelar se deriva con HMAC del local y el código (solo se guarda su hash) | El recordatorio del día antes puede volver a poner el enlace sin guardar el token en ningún sitio |
+| 4/12 | Los avisos guardan solo el id de la reserva y leen los datos al enviarse | Sin datos personales en el outbox; si la reserva se canceló entre medias, el aviso queda FAILED sin salir |
+| 4/12 | Recordatorio a hora fija (cron de las 8:00 UTC) para las reservas de mañana | La propuesta de RES-05, sin cron frecuente. Se cambia si Manuel prefiere otra hora |
+| 4/12 | Cuando el local cancela una reserva desde el panel, el comensal recibe un email | La sala ya avisa de "cancelled"; la spec no lo pedía expresamente. **A confirmar por Manuel** |
+| 4/12 | La baja del email de reseña se hace con un botón, no al abrir el enlace | Los antivirus del correo abren los enlaces y darían de baja a la gente sin querer |
 
 ## Decisiones pendientes que afectan a lo construido
 - Módulos activos sin pago en el alta (PLT-01).
@@ -252,7 +267,7 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 - Colores y logo de cada local en su carta (y después en reservas): dónde se fijan. De momento, un tema cálido común (`diseno/README.md` §2).
 
 ## Infraestructura y operación
-- **Vercel** (Hobby): proyecto de la plataforma con `app.cubierto.site`. Variables necesarias: base de datos, Better Auth, `PLATFORM_DOMAIN`, `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET`. Para la IA (opcional hasta F2): `ANTHROPIC_API_KEY` y `AI_GLOBAL_BUDGET_EUR`, solo en producción; las previews usan siempre el proveedor simulado.
+- **Vercel** (Hobby): proyecto de la plataforma con `app.cubierto.site`. Variables necesarias: base de datos, Better Auth, `PLATFORM_DOMAIN`, `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET` (Vercel Cron lo manda a `/api/cron/daily` cada día a las 8:00 UTC). Opcional: `RESERVATION_LINK_SECRET` para firmar los enlaces de cancelar y de baja; sin ella se usa `BETTER_AUTH_SECRET`, y cambiar cualquiera de las dos invalida los enlaces ya enviados. Para la IA (opcional hasta F2): `ANTHROPIC_API_KEY` y `AI_GLOBAL_BUDGET_EUR`, solo en producción; las previews usan siempre el proveedor simulado.
 - **Neon:** rama `main` (producción) y `test` (tests). **Pendiente:** crear la rama `dev` para trabajar en local sin tocar producción.
 - **Migraciones:** desde el 27/11/2026 se aplican solas en el build de producción de Vercel (`apps/platform/scripts/migrate-production.mjs`). A mano solo si hace falta adelantarlas: `pnpm db:migrate:deploy` contra la conexión directa de `main`.
 - **Resend:** dominio `cubierto.site` verificado; la plataforma necesita su propia clave en Vercel.

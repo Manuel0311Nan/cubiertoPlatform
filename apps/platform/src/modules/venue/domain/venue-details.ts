@@ -28,6 +28,18 @@ const optionalPhone = z
     return phone;
   });
 
+const GOOGLE_REVIEW_HOSTS = [/^g\.page$/, /^maps\.app\.goo\.gl$/, /^goo\.gl$/, /^(www\.|search\.|maps\.)?google\.[a-z.]{2,6}$/];
+
+/** RES-19: `googleReviewUrl` tiene que ser un enlace `https` de Google (el de "Pedir reseñas" de la ficha). */
+export function isGoogleReviewUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && GOOGLE_REVIEW_HOSTS.some((host) => host.test(url.hostname));
+  } catch {
+    return false;
+  }
+}
+
 /** PLT-04: datos del local que edita el OWNER. Alimentan la web, la carta y las reservas. */
 export const venueDetailsSchema = z.object({
   name: z.string().trim().min(2).max(80),
@@ -46,6 +58,13 @@ export const venueDetailsSchema = z.object({
     .toLowerCase()
     .max(254)
     .refine((value) => value === "" || z.email().safeParse(value).success, "INVALID_EMAIL")
+    .transform((value) => (value === "" ? null : value)),
+  /** RES-19: enlace para dejar reseña en Google. */
+  googleReviewUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((value) => value === "" || isGoogleReviewUrl(value), "INVALID_GOOGLE_REVIEW_URL")
     .transform((value) => (value === "" ? null : value)),
 });
 

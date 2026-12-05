@@ -10,6 +10,8 @@ export type JsonObject = Record<string, unknown>;
 
 export interface OutboxHandlerContext {
   eventId: string;
+  /** El local del evento; null en los de plataforma (invitaciones del superadmin, avisos de IA). */
+  tenantId: string | null;
   email: EmailSender;
   now: () => Date;
 }

@@ -1,5 +1,6 @@
 import { getTenantDb, type ReservationStatus } from "@cubierto/db";
 import { canTransition, counterChange, noticeFor, type StatusNotice } from "../domain/status";
+import { enqueueReservationNotice } from "./notices";
 
 /**
  * RES-08: cambios de estado desde la sala (Confirmar, Sentar, Completar, No presentado, Cancelar).
@@ -10,7 +11,8 @@ import { canTransition, counterChange, noticeFor, type StatusNotice } from "../d
  */
 
 export type ChangeStatusResult =
-  | { ok: true; notice: StatusNotice | null }
+  /** `noticeEventId`: aviso al comensal (RES-03) para enviar con `after()` tras el commit. */
+  | { ok: true; notice: StatusNotice | null; noticeEventId: string | null }
   | { ok: false; code: "NOT_FOUND" | "INVALID_TRANSITION" };
 
 export async function changeReservationStatus(
@@ -46,9 +48,10 @@ export async function changeReservationStatus(
     if (Object.keys(counters).length) await tx.customer.update({ where: { id: current.customerId }, data: counters });
 
     const notice = noticeFor(current.status, to);
-    // RES-03: aquí se guarda el aviso al comensal en el outbox (enqueueReservationNotice), dentro de
-    // esta transacción; la acción lo despacha después del commit.
-    return { ok: true, notice };
+    // RES-03: el aviso al comensal se guarda en el outbox dentro de esta transacción; la acción lo
+    // envía después del commit.
+    const noticeEventId = notice ? await enqueueReservationNotice(tx, tenantId, reservationId, notice) : null;
+    return { ok: true, notice, noticeEventId };
   });
 }
 

@@ -45,6 +45,11 @@ export const bookingFormSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === "on"),
+  /** RES-19: "No quiero recibir el email para dejar mi opinión". */
+  reviewOptOut: z
+    .string()
+    .optional()
+    .transform((v) => v === "on"),
   /** Campo trampa (RES-14): una persona no lo ve; si llega con texto, es un bot. */
   website: z.string().max(200).optional(),
 });
@@ -73,6 +78,7 @@ export function bookingInputFromForm(formData: FormData) {
     comment: get("comment") ?? "",
     privacy: get("privacy"),
     marketing: get("marketing"),
+    reviewOptOut: get("reviewOptOut"),
     website: get("website"),
   };
 }

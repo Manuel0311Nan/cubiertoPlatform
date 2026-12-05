@@ -1,6 +1,6 @@
 # 03 · Reservas (`RESERVATIONS`)
 
-**Estado:** Borrador v0.4 (4/12/2026: RES-19 y RES-20) · **Fase:** F3 · **Depende de:** `00-plataforma.md`
+**Estado:** Borrador v0.5 (4/12/2026: RES-19 y RES-20; avisos RES-03 a RES-06 y RES-19 construidos) · **Fase:** F3 · **Depende de:** `00-plataforma.md`
 
 ## 1. Objetivo
 
@@ -187,10 +187,13 @@ Como comensal quiero reservar en menos de un minuto.
 - `OutboxEvent` `reservation.created` en la misma transacción; se envía justo después del commit (`00-plataforma.md` PLT-08, "Envíos sin cron cada minuto").
 - Email con: local, fecha y hora local, personas, código, política del local, dirección con enlace a mapa, enlace para cancelar.
 - Si es `PENDING`: email "Hemos recibido tu solicitud" y otro al confirmarla o rechazarla.
+- Si el local cancela una reserva desde el panel, el comensal recibe "Tu reserva se ha cancelado" (4/12/2026, **a confirmar por Manuel**).
+- El evento solo guarda el id de la reserva: los datos se leen al enviarse, y si la reserva ya no está activa el aviso queda `FAILED` sin salir. Las reservas que apunta el personal reciben el email si tienen email.
 - WhatsApp equivalente si `whatsappEnabled` (fase 2, fuera del MVP).
 
 ### RES-04 · Aviso al restaurante
 - Cada reserva online genera aviso al local (email; WhatsApp en fase 2) con los datos y enlace al panel.
+- Destino: `Venue.email`; si el local no lo tiene, los OWNER del panel. Solo reservas online (`WEB`, `WIDGET`): las que apunta el personal no avisan al local. También avisa cuando el comensal cancela con su enlace (RES-06).
 - Las `PENDING` aparecen destacadas en el panel hasta que se aprueban o rechazan.
 
 ### RES-05 · Recordatorio
@@ -199,7 +202,7 @@ Como comensal quiero reservar en menos de un minuto.
 - No se envía si la reserva se hizo con menos de 24 h de antelación.
 
 ### RES-06 · Cancelar desde el enlace
-- El enlace lleva un token aleatorio (se guarda solo su hash). Abre una página con el resumen y el botón "Cancelar reserva".
+- El enlace (`app.<PLATFORM_DOMAIN>/r/<slug>/cancelar/<token>`) lleva un token que no se puede adivinar: un HMAC del local y el código de la reserva con un secreto del servidor (`RESERVATION_LINK_SECRET` o, si no hay, `BETTER_AUTH_SECRET`). Se guarda solo su hash; así el recordatorio (RES-05) puede volver a poner el enlace sin guardar el token. Abre una página con el resumen y el botón "Cancelar reserva".
 - Hasta `cancellationCutoffMinutes` antes: cancela, libera la capacidad y avisa al local. Después: muestra "Llama al restaurante" con el teléfono.
 - Un token ya usado o inválido muestra un mensaje claro sin revelar datos.
 
@@ -306,8 +309,8 @@ Como comensal que prefiere WhatsApp quiero escribir al local con un toque; como 
 Añadida el 4/12/2026. Como local quiero más reseñas en Google sin pedirlas una a una; como comensal quiero un solo email, fácil de ignorar o de dar de baja.
 - Se activa en Ajustes de reservas (`reviewRequestEnabled`) y solo si el local tiene `Venue.googleReviewUrl` (Ajustes → El local; URL `https` de Google, validada). Sin enlace, el interruptor explica dónde conseguirlo.
 - El cron diario (`/api/cron/daily`, PLT-08) crea un `OutboxEvent` `reservation.review_request` por cada reserva `COMPLETED` o `SEATED` del día anterior con email, y los envía. Nunca a `NO_SHOW` ni canceladas.
-- Uno por reserva (`reviewRequestedAt`) y como mucho uno cada 90 días por cliente (`Customer.lastReviewRequestAt`), para no cansar a los habituales.
-- Email corto: "Gracias por venir a {local}", botón "Dejar mi opinión en Google" y enlace "No quiero recibir más emails como este" (`reviewEmailOptOutAt`, sin pedir login).
+- Uno por reserva (`reviewRequestedAt`) y como mucho uno cada 90 días por cliente (`Customer.lastReviewRequestAt`), para no cansar a los habituales. Las dos fechas se marcan al crear el evento, en la misma transacción, así un cron repetido no manda otro.
+- Email corto: "Gracias por venir a {local}", botón "Dejar mi opinión en Google" y enlace "No quiero recibir más emails como este" (`reviewEmailOptOutAt`, sin pedir login). El enlace (`/r/<slug>/baja-resenas/<token>`, firmado por local y cliente) abre una página con un botón que da de baja: abrir el enlace no basta, porque los antivirus del correo abren los enlaces solos.
 - **Sin filtrar opiniones:** el mismo email a todos, sin preguntar antes si le gustó para mandar a Google solo a los contentos (lo prohíben las normas de Google sobre reseñas).
 - **Base legal propuesta (4/12/2026):** art. 21.2 de la LSSI (relación previa por la reserva) e interés legítimo, con aviso en el formulario de reserva, casilla "No quiero recibir el email para dejar mi opinión" (`Customer.reviewEmailOptOutAt`) y baja en cada email. Textos de ejemplo en el borrador legal (https://claude.ai/artifact/MsbK4V4WkJwwk2GzZuaFZM). **Antes de activarlo en producción**, el abogado valida los textos (§9).
 - Así lo hace Qamarero: email o SMS tras la visita, directo a Google y sin filtrar por valoración, incluido en sus planes.
@@ -355,7 +358,8 @@ Añadida el 4/12/2026 (antes era fase 2). Como comensal quiero el recordatorio d
 - [x] ~~¿Combinar mesas entra en esta fase?~~ Decidido el 13/11/2026: sí, las mesas juntas se reservan juntas (RES-17).
 - [ ] ¿Guardamos combinaciones habituales en el editor (por ejemplo "9 + 10") para juntarlas de un toque, o se juntan siempre a mano?
 
-- [ ] Recordatorio: ¿siempre 24 h antes o a una hora fija del día anterior? Propuesta (22/11/2026): a hora fija del día anterior, con el cron diario, para no depender de un cron cada pocos minutos (`00-plataforma.md` PLT-08). Si se quiere 24 h exactas: Vercel Schedules de una sola vez por reserva.
+- [ ] Recordatorio: ¿siempre 24 h antes o a una hora fija del día anterior? Propuesta (22/11/2026): a hora fija del día anterior, con el cron diario, para no depender de un cron cada pocos minutos (`00-plataforma.md` PLT-08). Si se quiere 24 h exactas: Vercel Schedules de una sola vez por reserva. **Construido así el 4/12/2026** (cron a las 8:00 UTC); cambiarlo es solo la hora del cron.
+- [ ] ¿Avisar al comensal cuando el local cancela su reserva desde el panel? Construido el 4/12/2026 con un email "Tu reserva se ha cancelado"; pendiente de que Manuel lo confirme.
 - [ ] ¿Confirmación manual (`autoConfirm = false`) por defecto en algún tipo de local?
 - [x] ~~¿WhatsApp en el MVP?~~ Decidido el 16/11/2026: solo el enlace "Reservar por WhatsApp" (RES-18), sin API ni coste.
 - [x] ~~Fase 2, avisos por WhatsApp: ¿API directa de Meta o proveedor?~~ Decidido el 4/12/2026: entran en el MVP (RES-20), con la Cloud API de Meta a través de n8n y un número de Cubierto.

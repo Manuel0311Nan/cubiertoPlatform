@@ -16,12 +16,27 @@ export interface ReservationVenue {
   whatsappPhone: string | null;
   addressLine: string | null;
   city: string | null;
+  /** RES-19: enlace para dejar reseña en Google (Ajustes → El local). */
+  googleReviewUrl: string | null;
+}
+
+/** Avisos del local (RES-05, RES-19). */
+export interface ReservationNoticeSettings {
+  reminderEnabled: boolean;
+  /** Interruptor de Ajustes → Reservas; solo vale si además hay `googleReviewUrl`. */
+  reviewRequestEnabled: boolean;
 }
 
 export interface ReservationConfig {
   venue: ReservationVenue;
   rules: ReservationRules;
   shifts: ShiftRules[];
+  notices: ReservationNoticeSettings;
+}
+
+/** RES-19: el email de reseña está en marcha (interruptor y enlace de Google). */
+export function reviewRequestActive(config: Pick<ReservationConfig, "venue" | "notices">): boolean {
+  return config.notices.reviewRequestEnabled && Boolean(config.venue.googleReviewUrl);
 }
 
 type Reader = Pick<TenantTransaction, "venue" | "reservationSettings" | "shift">;
@@ -43,7 +58,7 @@ const shiftSelect = {
 export async function readReservationConfig(db: Reader, tenantId: string): Promise<ReservationConfig> {
   const venue = await db.venue.findFirstOrThrow({
     orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, timezone: true, phone: true, whatsappPhone: true, addressLine: true, city: true },
+    select: { id: true, name: true, timezone: true, phone: true, whatsappPhone: true, addressLine: true, city: true, googleReviewUrl: true },
   });
   const [settings, shifts] = await Promise.all([
     db.reservationSettings.findUnique({ where: { tenantId } }),
@@ -64,7 +79,11 @@ export async function readReservationConfig(db: Reader, tenantId: string): Promi
         policyText: settings.policyText,
       }
     : DEFAULT_RULES;
-  return { venue, rules, shifts };
+  const notices: ReservationNoticeSettings = {
+    reminderEnabled: settings?.reminderEnabled ?? true,
+    reviewRequestEnabled: settings?.reviewRequestEnabled ?? false,
+  };
+  return { venue, rules, shifts, notices };
 }
 
 export function getReservationConfig(tenantId: string): Promise<ReservationConfig> {

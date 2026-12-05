@@ -26,7 +26,7 @@ export type VenueDetailsFormState =
   | { status: "idle" | "saved"; values: VenueDetailsFormValues }
   | { status: "invalid"; values: VenueDetailsFormValues; fields: VenueDetailsField[] };
 
-const DETAIL_FIELDS: VenueDetailsField[] = ["name", "addressLine", "city", "postalCode", "phone", "whatsappPhone", "email"];
+const DETAIL_FIELDS: VenueDetailsField[] = ["name", "addressLine", "city", "postalCode", "phone", "whatsappPhone", "email", "googleReviewUrl"];
 
 export async function updateVenueDetailsAction(_previous: VenueDetailsFormState, formData: FormData): Promise<VenueDetailsFormState> {
   const panel = await requireOwner();

@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { dispatchOutboxEvent } from "@/modules/notifications/application/outbox";
 import { requireModule, type PanelContext } from "@/modules/tenancy/panel";
 import { anonymizeCustomer, saveCustomerNotes } from "./application/customers";
 import { createReservation } from "./application/create-reservation";
@@ -41,7 +43,9 @@ export async function reservationActionAction(_previous: RowActionState, formDat
   if (!isStaffAction(action)) return { status: "error", code: "INVALID_TRANSITION" };
   const result = await changeReservationStatus(panel.membership.tenantId, panel.user.id, text(formData, "id"), STAFF_ACTIONS[action]);
   if (!result.ok) return { status: "error", code: result.code };
-  // RES-03: después del commit, after(() => dispatchOutboxEvent(id)) del aviso al comensal.
+  // RES-03: el aviso al comensal sale después del commit (PLT-08).
+  const { noticeEventId } = result;
+  if (noticeEventId) after(() => dispatchOutboxEvent(noticeEventId));
   refresh();
   return { status: "done" };
 }
@@ -105,6 +109,8 @@ export async function manualReservationAction(previous: ManualFormState, formDat
     }
     return { status: "error", values, key: previous.key, code: "SLOT_UNAVAILABLE" };
   }
+  // RES-03: confirmación al comensal si dejó email (al local no se le avisa de lo que apunta él).
+  after(() => dispatchOutboxEvent(result.noticeEventId));
   refresh();
   // Formulario vacío para la siguiente llamada, con el mismo día.
   return { status: "saved", values: emptyManualValues(input.date), key: previous.key + 1, code: result.reservation.code };
@@ -139,7 +145,8 @@ export async function confirmWaitlistAction(_previous: WaitlistActionState, form
     if (result.code === "SLOT_FULL") return { status: "slot_full", time, alternatives: result.alternatives.map((s) => s.time), canForce: isOwner(panel) };
     return { status: "error", code: result.code };
   }
-  // RES-03: después del commit, after(() => dispatchOutboxEvent(id)) del aviso "confirmada".
+  // RES-03: el aviso "confirmada" sale después del commit (PLT-08).
+  after(() => dispatchOutboxEvent(result.noticeEventId));
   refresh();
   return { status: "done" };
 }
