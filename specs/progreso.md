@@ -1,6 +1,6 @@
 # Progreso de la plataforma
 
-**Última actualización:** 4/12/2026 (F2: carta desde foto o PDF; F3: núcleo de reservas)
+**Última actualización:** 5/12/2026 (antes del piloto: cobro mínimo con Stripe)
 
 Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se han tomado por el camino. Se actualiza en cada PR que añada o cambie funcionalidad (CLAUDE.md §9).
 
@@ -13,7 +13,7 @@ Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se ha
 | **F0** Fundaciones | Monorepo, base de datos, entrada, alta de locales, panel, datos del local, mesas, equipo, base de IA, CI y Sentry | ✅ Hecha (faltan pasos de configuración, abajo) |
 | **F2** Carta QR | `MENU-*` y, al final, la página mínima del local (WEB-16) | 🟡 En curso: editor y carta pública hechos |
 | **F3** Reservas | `RES-*`, empezando por RES-12 | 🟡 En curso: núcleo hecho (turnos, disponibilidad, reservar sin overbooking) |
-| **Antes del piloto** | Stripe, RGPD, superadmin completo, panel instalable | ⏳ Pendiente |
+| **Antes del piloto** | Stripe, RGPD, superadmin completo, panel instalable | 🟡 En curso: cobro mínimo con Stripe hecho |
 | **F1** Webs | "Mi web" con visitas, plantilla, API pública | ⏳ Pendiente |
 | **F5** | Aislamiento, copias, monitorización | ⏳ Pendiente |
 
@@ -117,6 +117,7 @@ Pieza interna, sin pantallas para el local todavía. La usará primero la traduc
 ### Falta configurar (Manuel)
 - **Sentry**: crear la cuenta y el proyecto, y poner en Vercel `SENTRY_DSN` y `NEXT_PUBLIC_SENTRY_DSN` (opcional: `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` para ver el código original en los errores).
 - **GitHub**: proteger `main` para que un PR no se pueda fusionar si la CI falla.
+- **Stripe** (antes de cobrar): crear la cuenta (modo prueba ya sirve para las previews), poner `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` en Vercel, ejecutar `pnpm stripe:seed`, crear el endpoint del webhook (`/api/webhooks/stripe` con los eventos de BILL-08), activar tarjeta y SEPA en Payment methods y poner nombre, NIF y dirección de facturación en la cuenta. Con las condiciones del abogado publicadas, su URL en Stripe y `STRIPE_REQUIRE_TERMS=true`.
 - **Vercel**: comprobar que producción tiene `DATABASE_URL_UNPOOLED`, y que las previews no usan la base de producción cuando exista la rama `dev`/por PR de Neon.
 
 ---
@@ -209,8 +210,22 @@ RES-12 (sin overbooking) primero; después reservar desde la web y el widget, em
 - **Sin cambios de esquema:** las columnas ya estaban en la migración de reservas.
 - Código: `modules/reservations/domain/notices.ts`, `application/{notices,cancel,daily,review}.ts`, `notifications/application/handlers/reservations.ts`, `notifications/domain/templates/reservation-emails.ts`, `app/api/cron/daily`.
 
-## Antes del piloto · pendiente
-Stripe (PLT-06, PLT-07, `05-pagos.md`), RGPD (PLT-10), superadmin completo (PLT-09) y panel instalable (PLT-12).
+## Antes del piloto · en curso
+
+### Hecho
+
+#### Cobro con Stripe, mínimo · BILL-01, 02, 03, 07, 08, 09, 10, PLT-09 y BILL-12 en parte (rama `feat/bill-01-stripe`, 5/12/2026)
+Todo en modo de prueba de Stripe. Pasar a real depende de Manuel: cuenta, gestor y textos legales.
+- **Catálogo (BILL-01):** `pnpm stripe:seed` crea o pone al día productos, precios por `lookup_key`, el tipo IVA 21 % exclusivo, el cupón `pilot_10` y la configuración del portal. Idempotente; con clave real se niega salvo `--live`. El código nunca guarda ids de precio: los busca por `lookup_key` (`modules/billing/domain/catalog.ts`).
+- **Alta con pago (BILL-02, BILL-03):** el alta de un local tiene "Cómo se activan los módulos": con pago por Stripe, piloto con pago o sin pago (cortesía, con motivo, como antes). Con pago no se crea ningún módulo: se crea el cliente de Stripe (razón social y NIF opcionales, NIF validado) y un Checkout en modo suscripción con las cuotas, el alta como pago único, IVA, tarjeta y SEPA, en español, que caduca a las 24 h. El enlace va en el email de invitación y en el panel ("Completa el pago para activar tu plan"); si caducó, el panel o el superadmin generan otro con lo mismo (`BillingCheckout`). Pack y piloto llevan 30 días sin cuota; el piloto, el cupón del 10 %.
+- **Webhook (BILL-08):** `POST /api/webhooks/stripe` verifica la firma (inválida → 400 y Sentry), lee de Stripe el estado actual de lo que toca (no se fía del orden) y, en una transacción del local, registra el `event.id` en `ProcessedWebhook` (`claimWebhookEvent`), copia la suscripción y las facturas y deja los módulos como dice 05-pagos §5. Los emails (bienvenida, cobro fallido, aviso al superadmin) van por el outbox y salen después del commit.
+- **Impagos (BILL-09):** `invoice.payment_failed` → `PAST_DUE` con fecha y aviso en el panel con "Pagar ahora" (factura de Stripe); `runBillingDailyTasks` pasa a `SUSPENDED` a los 14 días y avisa al superadmin; al pagar, vuelve a `ACTIVE`. Se llama desde el cron diario (`/api/cron/daily`), antes del barrido del outbox.
+- **Panel (BILL-07, BILL-10):** Ajustes → Plan y factura: plan, cuota con y sin IVA, descuento del piloto, próximo cobro, fecha de fin si hay baja, forma de pago, datos fiscales, "Gestionar pago y facturas" (portal de Stripe) y lista de facturas con su PDF. Solo el responsable.
+- **Superadmin (PLT-09 y BILL-12, mínimo):** columna "Pago" y "Necesita tu atención" en la lista de locales; ficha del local (`/admin/locales/<id>`) con plan, cuota, cupón, última factura, enlace al cliente en Stripe, enlace de pago pendiente y "Generar otro enlace", y por módulo "Suspender", "Activar sin pago" o "Volver al estado del pago", con motivo y registro en auditoría.
+- Código: `modules/billing/`, `app/api/webhooks/stripe`, `app/(panel)/panel/(shell)/ajustes/plan`, `app/(admin)/admin/locales/[tenantId]`. Migración `20261206000000_billing`.
+
+### Pendiente
+RGPD (PLT-10), resto del superadmin (PLT-09: búsqueda, impersonación), panel instalable (PLT-12), BILL-04 a BILL-06 (añadir y quitar módulos desde el panel, pack automático, bajas de un módulo), BILL-11 sobre una suscripción viva, BILL-13 (Veri\*factu) y los efectos de `SUSPENDED` que pide 00-plataforma §6 (503 del módulo en lo público y panel en solo lectura: hoy el módulo suspendido simplemente desaparece, como uno no contratado).
 
 ## F1 · Webs · pendiente
 "Mi web" en el panel con estado y visitas (WEB-15), plantilla Astro, API pública (WEB-13), ficha de la web en el superadmin (WEB-14) y formulario de contacto (FORM-*).
@@ -257,9 +272,16 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 | 4/12 | Recordatorio a hora fija (cron de las 8:00 UTC) para las reservas de mañana | La propuesta de RES-05, sin cron frecuente. Se cambia si Manuel prefiere otra hora |
 | 4/12 | Cuando el local cancela una reserva desde el panel, el comensal recibe un email | La sala ya avisa de "cancelled"; la spec no lo pedía expresamente. **A confirmar por Manuel** |
 | 4/12 | La baja del email de reseña se hace con un botón, no al abrir el enlace | Los antivirus del correo abren los enlaces y darían de baja a la gente sin querer |
+| 5/12 | Con pago, el alta no activa módulos: los activa el webhook. Sin pago sigue la cortesía con motivo | 05-pagos §4: "Activación: solo por webhook" |
+| 5/12 | El enlace de pago se guarda (`BillingCheckout`) y se regenera con lo mismo si caduca; nunca hay dos vigentes | Checkout caduca a las 24 h y la invitación vale 7 días |
+| 5/12 | Al pagarse un módulo que estaba en cortesía (activo sin pago), su motivo se borra y pasa a mandar el pago | Si no, la cortesía taparía un impago para siempre. Una suspensión manual sí se mantiene. **A confirmar por Manuel** |
+| 5/12 | `incomplete` (SEPA rechazado en el alta) cuenta como `PAST_DUE` | Tabla de 05-pagos §5: periodo de gracia |
+| 5/12 | Aceptar condiciones en Checkout queda tras `STRIPE_REQUIRE_TERMS` | Stripe exige su URL en la cuenta y los textos están pendientes del abogado |
+| 5/12 | El portal se busca por metadatos (`cubierto_portal_v1`) en vez de `STRIPE_PORTAL_CONFIGURATION_ID` | Lo crea el seed: una variable menos y vale igual en prueba y en real |
 
 ## Decisiones pendientes que afectan a lo construido
-- Módulos activos sin pago en el alta (PLT-01).
+- Módulos activos sin pago en el alta (PLT-01): ahora es una opción ("Sin pago, cortesía") junto a las de pago.
+- Al pagarse un módulo en cortesía, se quita la cortesía (BILL-03, decidido sin confirmar el 5/12).
 - Si el personal necesita ver Ajustes de reservas (00-plataforma §10).
 - Resend en las previews: clave aparte o sin envío.
 - Recordatorios de reservas: el día anterior a la hora del turno, o el mismo día (RES-05).

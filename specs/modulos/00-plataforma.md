@@ -242,7 +242,7 @@ Como superadmin quiero dar de alta un restaurante para empezar a configurarlo.
 - Crea `Tenant`, `Venue` vacío, `Invitation` OWNER y envía el email de invitación (vía outbox).
 - Slug reservado → error de validación. Lista completa en `../02-arquitectura.md` §7 (`app`, `admin`, `api`, `www`, `mail`, `panel`, `c`, `r`…); vive en una constante de `tenancy` y solo se amplía.
 - Slug que ya tiene otro local → error en el campo, sin crear nada.
-- **Módulos iniciales (23/11/2026, a confirmar):** hasta que exista el cobro (BILL-03), se activan como `ACTIVE` sin pago, igual que una activación manual del superadmin (§6): el formulario pide motivo (piloto, cortesía…) si se elige alguno y se guarda en `overrideReason`. Cuando llegue Stripe, el alta de pago los activará por el webhook.
+- **Módulos iniciales (5/12/2026):** el formulario pregunta cómo se activan. "Con pago por Stripe" o "Piloto con pago" no crean módulos: preparan el enlace de pago (BILL-03), que va en el email de invitación, y los módulos se activan con el webhook. "Sin pago (cortesía)" los activa ya como `ACTIVE` con motivo obligatorio en `overrideReason`, igual que una activación manual del superadmin (§6).
 - Todo en una transacción, con registro `tenant.created` en `AuditLog`. El email de invitación sale justo después (PLT-08); en la lista de locales, "Reenviar invitación" manda otro enlace mientras no se haya aceptado (el anterior deja de valer).
 
 ### PLT-02 · Aceptar invitación e iniciar sesión
