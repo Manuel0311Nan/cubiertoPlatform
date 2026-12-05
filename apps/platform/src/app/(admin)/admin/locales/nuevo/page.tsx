@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { es } from "@/i18n/es";
+import { isBillingEnabled } from "@/modules/billing/application/deps";
 import { CreateTenantForm } from "@/modules/tenancy/ui/create-tenant-form";
 
 const t = es.admin.createTenant;
@@ -18,7 +19,7 @@ export default function NewTenantPage() {
         <h1 className="text-[2rem] leading-[1.05] font-[750] tracking-[-0.03em]">{t.title}</h1>
         <p className="text-mute">{t.intro}</p>
       </div>
-      <CreateTenantForm platformDomain={process.env.PLATFORM_DOMAIN ?? "localhost"} />
+      <CreateTenantForm platformDomain={process.env.PLATFORM_DOMAIN ?? "localhost"} billingEnabled={isBillingEnabled()} />
     </main>
   );
 }

@@ -1,4 +1,5 @@
 import { AI_BUDGET_EVENT, aiBudgetHandler } from "./handlers/ai-budget";
+import { BILLING_HANDLERS } from "./handlers/billing";
 import { INVITATION_EVENT, invitationHandler } from "./handlers/invitation";
 import { RESERVATION_HANDLERS } from "./handlers/reservations";
 import type { OutboxHandler } from "./outbox-handler";
@@ -13,4 +14,6 @@ export const OUTBOX_HANDLERS: Readonly<Record<string, OutboxHandler>> = {
   [INVITATION_EVENT]: invitationHandler,
   [AI_BUDGET_EVENT]: aiBudgetHandler,
   ...RESERVATION_HANDLERS,
+  // Cobros (05-pagos §5): billing.welcome, billing.payment_failed, billing.admin_alert.
+  ...BILLING_HANDLERS,
 };

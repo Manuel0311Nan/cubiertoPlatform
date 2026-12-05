@@ -42,6 +42,8 @@ export async function deleteTestTenants(tenantIds: string[]): Promise<void> {
   await db.invitation.deleteMany({ where });
   await db.tenantModule.deleteMany({ where });
   await db.subscription.deleteMany({ where });
+  await db.billingInvoice.deleteMany({ where });
+  await db.billingCheckout.deleteMany({ where });
   await db.domain.deleteMany({ where });
   await db.venue.deleteMany({ where });
   await db.tenant.deleteMany({ where: { id: { in: tenantIds } } });

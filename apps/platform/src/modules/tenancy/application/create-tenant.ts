@@ -18,7 +18,8 @@ export async function createTenant(input: CreateTenantInput, actorUserId: string
     return await getSystemDb().$transaction(async (tx) => {
       const tenant = await tx.tenant.create({ data: { slug: input.slug, name: input.name } });
       await tx.venue.create({ data: { tenantId: tenant.id, name: input.name } });
-      if (input.modules.length > 0) {
+      // Con pago (BILL-03), los módulos no se crean aquí: los activa el webhook al confirmarse el pago.
+      if (input.billing === "free" && input.modules.length > 0) {
         await tx.tenantModule.createMany({
           data: input.modules.map((module) => ({
             tenantId: tenant.id,
@@ -40,7 +41,7 @@ export async function createTenant(input: CreateTenantInput, actorUserId: string
           tenantId: tenant.id,
           actorUserId,
           action: "tenant.created",
-          data: { slug: tenant.slug, modules: input.modules, reason: input.reason, ownerEmail: input.ownerEmail },
+          data: { slug: tenant.slug, modules: input.modules, reason: input.reason, ownerEmail: input.ownerEmail, billing: input.billing },
         },
       });
       return { ok: true as const, tenantId: tenant.id, slug: tenant.slug, invitationEventId: eventId };

@@ -1,3 +1,4 @@
+import { billing } from "./es-billing";
 import { carta } from "./es-carta";
 import { reservationNotices } from "./es-avisos";
 import { publicReservations, reservationSettings } from "./es-reservas";
@@ -70,7 +71,7 @@ export const es = {
   },
   settings: {
     tabsLabel: "Apartados de ajustes",
-    tabs: { venue: "El local", tables: "Mesas", reservations: "Reservas", team: "Equipo" },
+    tabs: { venue: "El local", tables: "Mesas", reservations: "Reservas", team: "Equipo", plan: "Plan y factura" },
     saved: "Cambios guardados.",
     save: "Guardar cambios",
     saving: "Guardando…",
@@ -305,10 +306,10 @@ export const es = {
       ownerEmailHint: "Le llega la invitación para entrar en el panel. Caduca en 7 días.",
       ownerEmailError: "Escribe un email válido, por ejemplo nombre@turestaurante.es.",
       modulesLegend: "Módulos iniciales",
-      modulesHint: "Se activan ya, sin pago, hasta que el cobro con Stripe esté listo.",
+      modulesHint: "Lo que contrata el local. Con pago, se activan al confirmarse el pago; sin pago, ya.",
       modulesError: "Elige solo módulos de la lista.",
       reasonLabel: "Motivo de activarlos sin pago",
-      reasonHint: "Obligatorio si eliges algún módulo. Por ejemplo: piloto, cortesía.",
+      reasonHint: "Obligatorio si activas módulos sin pago. Por ejemplo: cortesía, prueba.",
       reasonError: "Escribe el motivo (al menos 3 caracteres).",
       submit: "Dar de alta el local",
       submitting: "Dando de alta…",
@@ -633,6 +634,7 @@ export const es = {
     },
   },
   publicMenu: carta.publicMenu,
+  billing,
   publicReservations,
   reservationSettings,
   reservationsDay,

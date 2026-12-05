@@ -1,0 +1,229 @@
+import type Stripe from "stripe";
+import { BillingGatewayError, type BillingGateway } from "../application/gateway";
+import { PORTAL_CONFIGURATION_KEY, VAT_RATE, type LookupKey } from "../domain/catalog";
+import type {
+  CheckoutSessionSnapshot,
+  CustomerSnapshot,
+  DiscountSnapshot,
+  InvoiceSnapshot,
+  PaymentMethodSnapshot,
+  SubscriptionSnapshot,
+} from "../domain/snapshots";
+import { getStripe } from "./stripe-client";
+
+/**
+ * Implementación real de `BillingGateway` con el SDK de Stripe. Busca precios, IVA y portal por
+ * sus claves (`lookup_key` y metadatos), nunca por id guardado (05-pagos §3), con una caché de
+ * 10 minutos por instancia.
+ */
+
+const CACHE_MS = 10 * 60 * 1000;
+const cache = new Map<string, { value: unknown; until: number }>();
+
+async function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const hit = cache.get(key);
+  if (hit && hit.until > Date.now()) return hit.value as T;
+  const value = await load();
+  cache.set(key, { value, until: Date.now() + CACHE_MS });
+  return value;
+}
+
+function idOf(value: string | { id: string } | null | undefined): string | null {
+  if (!value) return null;
+  return typeof value === "string" ? value : value.id;
+}
+
+function toDate(seconds: number): Date {
+  return new Date(seconds * 1000);
+}
+
+async function priceIds(stripe: Stripe, keys: readonly LookupKey[]): Promise<Map<string, string>> {
+  const all = await cached("prices", async () => {
+    const list = await stripe.prices.list({ active: true, limit: 100 });
+    return list.data.filter((price) => price.lookup_key).map((price) => [price.lookup_key as string, price.id] as const);
+  });
+  const map = new Map(all);
+  for (const key of keys) {
+    if (!map.has(key)) throw new BillingGatewayError(`Falta el precio ${key} en Stripe: ejecuta pnpm stripe:seed`);
+  }
+  return map;
+}
+
+async function vatRateId(stripe: Stripe): Promise<string> {
+  return cached("vat", async () => {
+    const list = await stripe.taxRates.list({ active: true, limit: 100 });
+    const rate = list.data.find((r) => r.metadata?.cubierto_key === VAT_RATE.key);
+    if (!rate) throw new BillingGatewayError("Falta el tipo IVA 21 % en Stripe: ejecuta pnpm stripe:seed");
+    return rate.id;
+  });
+}
+
+async function portalConfigurationId(stripe: Stripe): Promise<string | undefined> {
+  return cached("portal", async () => {
+    const list = await stripe.billingPortal.configurations.list({ active: true, limit: 100 });
+    return list.data.find((c) => c.metadata?.cubierto_key === PORTAL_CONFIGURATION_KEY)?.id;
+  });
+}
+
+function discountOf(subscription: Stripe.Subscription): DiscountSnapshot | null {
+  for (const entry of subscription.discounts) {
+    if (typeof entry === "string") continue;
+    const coupon = entry.source.coupon;
+    if (!coupon || typeof coupon === "string") continue;
+    return { couponId: coupon.id, percentOff: coupon.percent_off, end: entry.end ? toDate(entry.end).toISOString() : null };
+  }
+  return null;
+}
+
+function paymentMethodOf(value: string | Stripe.PaymentMethod | null): PaymentMethodSnapshot | null {
+  if (!value || typeof value === "string") return null;
+  if (value.type === "card") return { type: "card", brand: value.card?.brand ?? null, last4: value.card?.last4 ?? null };
+  if (value.type === "sepa_debit") return { type: "sepa_debit", brand: null, last4: value.sepa_debit?.last4 ?? null };
+  return { type: "other", brand: null, last4: null };
+}
+
+export function subscriptionSnapshot(subscription: Stripe.Subscription): SubscriptionSnapshot {
+  const items = subscription.items.data.map((item) => ({
+    stripeItemId: item.id,
+    lookupKey: item.price.lookup_key,
+    unitAmountCents: item.price.unit_amount ?? 0,
+    quantity: item.quantity ?? 1,
+  }));
+  // Desde la API 2025-03-31 el periodo va en cada item: el de la suscripción es el que acaba más tarde.
+  const periodEnd = Math.max(...subscription.items.data.map((item) => item.current_period_end), 0);
+  return {
+    id: subscription.id,
+    customerId: idOf(subscription.customer) ?? "",
+    status: subscription.status,
+    currentPeriodEnd: toDate(periodEnd),
+    cancelAtPeriodEnd: subscription.cancel_at_period_end,
+    trialEnd: subscription.trial_end ? toDate(subscription.trial_end) : null,
+    items,
+    discount: discountOf(subscription),
+    paymentMethod: paymentMethodOf(subscription.default_payment_method),
+  };
+}
+
+export function invoiceSnapshot(invoice: Stripe.Invoice): InvoiceSnapshot {
+  const taxCents = (invoice.total_taxes ?? []).reduce((sum, tax) => sum + tax.amount, 0);
+  return {
+    id: invoice.id ?? "",
+    customerId: idOf(invoice.customer as string | { id: string } | null) ?? "",
+    subscriptionId: idOf(invoice.parent?.subscription_details?.subscription ?? null),
+    number: invoice.number,
+    status: invoice.status ?? "draft",
+    totalCents: invoice.total,
+    taxCents,
+    hostedUrl: invoice.hosted_invoice_url ?? null,
+    pdfUrl: invoice.invoice_pdf ?? null,
+    issuedAt: toDate(invoice.status_transitions?.finalized_at ?? invoice.created),
+  };
+}
+
+function wrap<T>(what: string, run: () => Promise<T>): Promise<T> {
+  return run().catch((error: unknown) => {
+    if (error instanceof BillingGatewayError) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    throw new BillingGatewayError(`Stripe (${what}): ${message}`);
+  });
+}
+
+export function createStripeGateway(stripe: Stripe = getStripe()): BillingGateway {
+  return {
+    createCustomer: (input, idempotencyKey) =>
+      wrap("crear cliente", async () => {
+        const customer = await stripe.customers.create(
+          {
+            name: input.name,
+            ...(input.email ? { email: input.email } : {}),
+            preferred_locales: ["es"],
+            metadata: { tenantId: input.tenantId },
+            ...(input.taxId ? { tax_id_data: [{ type: "es_cif", value: input.taxId }] } : {}),
+          },
+          { idempotencyKey },
+        );
+        return { id: customer.id };
+      }),
+
+    createCheckoutSession: (input, idempotencyKey) =>
+      wrap("crear checkout", async () => {
+        const { plan } = input;
+        const keys: LookupKey[] = [...plan.monthlyKeys, ...(plan.setupKey ? [plan.setupKey] : [])];
+        const [prices, vat] = await Promise.all([priceIds(stripe, keys), vatRateId(stripe)]);
+        const metadata = { tenantId: input.tenantId, checkoutId: input.checkoutId };
+        const session = await stripe.checkout.sessions.create(
+          {
+            mode: "subscription",
+            customer: input.customerId,
+            locale: "es",
+            line_items: keys.map((key) => ({ price: prices.get(key) as string, quantity: 1, tax_rates: [vat] })),
+            allowed_payment_method_types: ["card", "sepa_debit"],
+            billing_address_collection: "required",
+            tax_id_collection: { enabled: true, required: "if_supported" },
+            customer_update: { name: "auto", address: "auto" },
+            ...(plan.couponId ? { discounts: [{ coupon: plan.couponId }] } : {}),
+            // 05-pagos §8: aceptar las condiciones. Necesita su URL en el dashboard de Stripe (textos pendientes del abogado).
+            ...(process.env.STRIPE_REQUIRE_TERMS === "true" ? { consent_collection: { terms_of_service: "required" as const } } : {}),
+            subscription_data: {
+              metadata,
+              ...(plan.trialDays ? { trial_period_days: plan.trialDays } : {}),
+            },
+            metadata,
+            client_reference_id: input.tenantId,
+            success_url: input.successUrl,
+            cancel_url: input.cancelUrl,
+            expires_at: Math.floor(input.expiresAt.getTime() / 1000),
+          },
+          { idempotencyKey },
+        );
+        if (!session.url) throw new BillingGatewayError("Stripe no ha devuelto la URL del checkout");
+        return { id: session.id, url: session.url, expiresAt: toDate(session.expires_at) };
+      }),
+
+    expireCheckoutSession: (id) =>
+      wrap("caducar checkout", async () => {
+        const session = await stripe.checkout.sessions.retrieve(id);
+        if (session.status === "open") await stripe.checkout.sessions.expire(id);
+      }),
+
+    createPortalSession: (input) =>
+      wrap("abrir portal", async () => {
+        const configuration = await portalConfigurationId(stripe);
+        const session = await stripe.billingPortal.sessions.create({
+          customer: input.customerId,
+          return_url: input.returnUrl,
+          locale: "es",
+          ...(configuration ? { configuration } : {}),
+        });
+        return { url: session.url };
+      }),
+
+    getSubscription: (id) =>
+      wrap("leer suscripción", async () =>
+        subscriptionSnapshot(
+          await stripe.subscriptions.retrieve(id, { expand: ["default_payment_method", "discounts.source.coupon"] }),
+        ),
+      ),
+
+    getInvoice: (id) => wrap("leer factura", async () => invoiceSnapshot(await stripe.invoices.retrieve(id))),
+
+    getCustomer: (id) =>
+      wrap("leer cliente", async () => {
+        const customer = await stripe.customers.retrieve(id, { expand: ["tax_ids"] });
+        if (customer.deleted) return null;
+        return { id: customer.id, name: customer.name ?? null, taxId: customer.tax_ids?.data[0]?.value ?? null } satisfies CustomerSnapshot;
+      }),
+
+    getCheckoutSession: (id) =>
+      wrap("leer checkout", async () => {
+        const session = await stripe.checkout.sessions.retrieve(id);
+        return {
+          id: session.id,
+          customerId: idOf(session.customer),
+          subscriptionId: idOf(session.subscription),
+          status: session.status ?? "open",
+          paymentStatus: session.payment_status,
+        } satisfies CheckoutSessionSnapshot;
+      }),
+  };
+}

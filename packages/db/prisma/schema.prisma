@@ -86,6 +86,19 @@ enum AiJobStatus {
   FAILED
 }
 
+/// 05-pagos §6: PACK = un único item `pack_monthly`; MODULES = un item por módulo
+enum BillingPlan {
+  PACK
+  MODULES
+}
+
+/// Enlace de pago del alta (BILL-03): abierto hasta que se paga o caduca (24 h)
+enum BillingCheckoutStatus {
+  OPEN
+  COMPLETED
+  EXPIRED
+}
+
 enum OutboxStatus {
   PENDING
   SENT
@@ -122,13 +135,18 @@ model Tenant {
   name             String
   status           TenantStatus @default(ACTIVE)
   stripeCustomerId String?      @unique
+  /// Copia de los datos fiscales del `Customer` de Stripe para el panel (BILL-02). Manda Stripe
+  billingName      String?
+  billingTaxId     String?
   createdAt        DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime     @updatedAt @db.Timestamptz(3)
   deletedAt        DateTime?    @db.Timestamptz(3)
 
   domains             Domain[]
   modules             TenantModule[]
-  subscriptions       Subscription[]
+  subscription        Subscription?
+  billingInvoices     BillingInvoice[]
+  billingCheckouts    BillingCheckout[]
   memberships         Membership[]
   invitations         Invitation[]
   venues              Venue[]
@@ -265,20 +283,72 @@ model TenantModule {
   @@id([tenantId, module])
 }
 
+/// 05-pagos §6: una suscripción viva por local. Copia de Stripe para pintar el panel sin llamarle;
+/// la escribe solo el webhook (BILL-08), que siempre aplica el estado completo leído de Stripe.
 model Subscription {
-  id                   String   @id @default(cuid())
-  tenantId             String
-  stripeSubscriptionId String   @unique
+  id                   String      @id @default(cuid())
+  tenantId             String      @unique
+  stripeSubscriptionId String      @unique
+  /// active | trialing | past_due | unpaid | canceled | incomplete | incomplete_expired | paused
   stripeStatus         String
-  currentPeriodEnd     DateTime @db.Timestamptz(3)
-  /// price ids → módulos
+  plan                 BillingPlan @default(MODULES)
+  currentPeriodEnd     DateTime    @db.Timestamptz(3)
+  cancelAtPeriodEnd    Boolean     @default(false)
+  trialEnd             DateTime?   @db.Timestamptz(3)
+  /// Desde cuándo está sin pagar: a los 14 días los módulos pasan a SUSPENDED (BILL-09)
+  pastDueSince         DateTime?   @db.Timestamptz(3)
+  /// [{ lookupKey, stripeItemId, unitAmountCents, quantity }]
   items                Json
-  createdAt            DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt            DateTime @updatedAt @db.Timestamptz(3)
+  /// Cupón vigente (BILL-11): { couponId, percentOff, end } o null
+  discount             Json?
+  /// { type: "card" | "sepa_debit" | "other", brand, last4 } o null (BILL-10)
+  paymentMethod        Json?
+  createdAt            DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime    @updatedAt @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+}
+
+/// Espejo de las facturas de Stripe para la lista del panel (BILL-10). El PDF es el de Stripe
+model BillingInvoice {
+  id              String   @id @default(cuid())
+  tenantId        String
+  stripeInvoiceId String   @unique
+  /// Número legal de la factura (null hasta que se finaliza)
+  number          String?
+  /// draft | open | paid | uncollectible | void
+  status          String
+  totalCents      Int
+  taxCents        Int
+  hostedUrl       String?
+  pdfUrl          String?
+  issuedAt        DateTime @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
-  @@index([tenantId])
+  @@index([tenantId, issuedAt])
+}
+
+/// Enlace de pago del alta (BILL-03): lo que eligió el superadmin y la sesión de Checkout vigente
+model BillingCheckout {
+  id              String                @id @default(cuid())
+  tenantId        String
+  /// { modules: ModuleKey[], pilot: boolean }: con esto se genera otro enlace si caduca
+  request         Json
+  status          BillingCheckoutStatus @default(OPEN)
+  stripeSessionId String?               @unique
+  url             String?
+  expiresAt       DateTime?             @db.Timestamptz(3)
+  createdByUserId String?
+  completedAt     DateTime?             @db.Timestamptz(3)
+  createdAt       DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, createdAt])
 }
 
 model Membership {

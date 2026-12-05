@@ -12,6 +12,8 @@ export const TENANT_SCOPED_MODELS = [
   "Domain",
   "TenantModule",
   "Subscription",
+  "BillingInvoice",
+  "BillingCheckout",
   "Membership",
   "Invitation",
   "Venue",
@@ -218,4 +220,14 @@ export type TenantDb = Omit<
 export function getTenantDb(tenantId: string): TenantDb {
   assertTenantId(tenantId);
   return buildTenantClient(getSystemDb(), tenantId);
+}
+
+/**
+ * BILL-08 (CLAUDE.md §6.6): registra el id de un webhook en `ProcessedWebhook` dentro de la
+ * transacción del local que aplica sus cambios. Devuelve false si ya estaba: el evento se repite y
+ * no hay que hacer nada. Si la transacción falla, el registro se deshace con ella y el proveedor reintenta.
+ */
+export async function claimWebhookEvent(tx: TenantTransaction, id: string, source: string): Promise<boolean> {
+  const inserted = await tx.$executeRaw`INSERT INTO "ProcessedWebhook" ("id", "source") VALUES (${id}, ${source}) ON CONFLICT ("id") DO NOTHING`;
+  return inserted === 1;
 }

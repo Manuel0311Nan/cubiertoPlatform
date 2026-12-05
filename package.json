@@ -17,6 +17,7 @@
     "db:migrate:test": "pnpm --filter @cubierto/db migrate:test",
     "db:migrate:status": "pnpm --filter @cubierto/db migrate:status",
     "db:seed": "pnpm --filter @cubierto/db seed",
+    "stripe:seed": "pnpm --filter @cubierto/platform stripe:seed",
     "ai:eval": "pnpm --filter @cubierto/platform ai:eval"
   },
   "devDependencies": {

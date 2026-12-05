@@ -10,8 +10,22 @@ export function escapeHtml(value: string): string {
 }
 
 /** Email con un título, un párrafo, un botón con su enlace (y el enlace en texto) y una nota final. */
-export function actionEmailHtml(content: { title: string; body: string; cta: string; url: string; fallback: string; footer: string }): string {
+export function actionEmailHtml(content: {
+  title: string;
+  body: string;
+  cta: string;
+  url: string;
+  fallback: string;
+  footer: string;
+  /** Un segundo paso con su propio botón, p. ej. el pago del alta en la invitación (BILL-03). */
+  extra?: { body: string; cta: string; url: string };
+}): string {
   const href = escapeHtml(content.url);
+  const extra = content.extra
+    ? `
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5">${escapeHtml(content.extra.body)}</p>
+      <p style="margin:0 0 24px"><a href="${escapeHtml(content.extra.url)}" style="display:inline-block;background:#1D4A3A;color:#FFFFFF;font-weight:700;font-size:17px;padding:15px 24px;border-radius:999px;text-decoration:none">${escapeHtml(content.extra.cta)}</a></p>`
+    : "";
   return `<!doctype html>
 <html lang="es">
 <body style="margin:0;background:#F7F8F5;font-family:'Bricolage Grotesque',Helvetica,Arial,sans-serif;color:#14281F">
@@ -22,7 +36,7 @@ export function actionEmailHtml(content: { title: string; body: string; cta: str
       <p style="margin:0 0 24px;font-size:16px;line-height:1.5">${escapeHtml(content.body)}</p>
       <p style="margin:0 0 24px"><a href="${href}" style="display:inline-block;background:#E8A317;color:#14281F;font-weight:700;font-size:17px;padding:15px 24px;border-radius:999px;text-decoration:none">${escapeHtml(content.cta)}</a></p>
       <p style="margin:0 0 6px;font-size:13px;line-height:1.4;color:#4B6158">${escapeHtml(content.fallback)}</p>
-      <p style="margin:0 0 24px;font-size:13px;line-height:1.4;word-break:break-all"><a href="${href}" style="color:#1D4A3A">${href}</a></p>
+      <p style="margin:0 0 24px;font-size:13px;line-height:1.4;word-break:break-all"><a href="${href}" style="color:#1D4A3A">${href}</a></p>${extra}
       <p style="margin:0;font-size:13px;line-height:1.4;color:#4B6158">${escapeHtml(content.footer)}</p>
     </div>
   </div>

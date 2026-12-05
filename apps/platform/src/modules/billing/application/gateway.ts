@@ -1,0 +1,42 @@
+import type { CheckoutPlan } from "../domain/plan";
+import type {
+  CheckoutSessionSnapshot,
+  CustomerSnapshot,
+  InvoiceSnapshot,
+  SubscriptionSnapshot,
+} from "../domain/snapshots";
+
+/**
+ * Lo que `billing` necesita de Stripe. La implementación real está en `infra/stripe-gateway.ts`;
+ * los tests usan una falsa. Ninguna de estas llamadas se hace dentro de una transacción (CLAUDE.md §11),
+ * y las que crean objetos llevan clave de idempotencia (05-pagos §9).
+ */
+export interface BillingGateway {
+  createCustomer(
+    input: { tenantId: string; name: string; email: string | null; taxId: string | null },
+    idempotencyKey: string,
+  ): Promise<{ id: string }>;
+  createCheckoutSession(
+    input: {
+      customerId: string;
+      tenantId: string;
+      checkoutId: string;
+      plan: CheckoutPlan;
+      successUrl: string;
+      cancelUrl: string;
+      expiresAt: Date;
+    },
+    idempotencyKey: string,
+  ): Promise<{ id: string; url: string; expiresAt: Date }>;
+  expireCheckoutSession(id: string): Promise<void>;
+  createPortalSession(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
+  getSubscription(id: string): Promise<SubscriptionSnapshot>;
+  getInvoice(id: string): Promise<InvoiceSnapshot>;
+  getCustomer(id: string): Promise<CustomerSnapshot | null>;
+  getCheckoutSession(id: string): Promise<CheckoutSessionSnapshot>;
+}
+
+/** Fallo al hablar con Stripe (red, clave, parámetros). Quien llama da un mensaje claro y lo reporta. */
+export class BillingGatewayError extends Error {
+  override name = "BillingGatewayError";
+}

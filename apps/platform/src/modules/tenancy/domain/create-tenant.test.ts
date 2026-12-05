@@ -18,6 +18,9 @@ describe("PLT-01 · datos del alta de un local", () => {
       ownerEmail: "duena@bar-la-plaza.test",
       modules: ["MENU", "RESERVATIONS"],
       reason: "Piloto",
+      billing: "free",
+      billingName: null,
+      billingTaxId: null,
     });
   });
 

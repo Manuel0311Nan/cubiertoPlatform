@@ -7,7 +7,7 @@ const t = es.settings;
 
 /**
  * Ajustes (D17–D19): solo para el responsable (00-plataforma §3: STAFF no ve facturación ni equipo).
- * Apartados: El local (PLT-04), Mesas (PLT-05), Reservas (RES-11, si el local las tiene) y Equipo (PLT-03); Plan llega con PLT-06.
+ * Apartados: El local (PLT-04), Mesas (PLT-05), Reservas (RES-11, si el local las tiene) y Equipo (PLT-03) y Plan y factura (BILL-10).
  */
 export default async function SettingsLayout({ children }: { children: React.ReactNode }) {
   const panel = await requireOwner();
@@ -29,6 +29,9 @@ export default async function SettingsLayout({ children }: { children: React.Rea
           ) : null}
           <li>
             <SettingsTab href="/panel/ajustes/equipo">{t.tabs.team}</SettingsTab>
+          </li>
+          <li>
+            <SettingsTab href="/panel/ajustes/plan">{t.tabs.plan}</SettingsTab>
           </li>
         </ul>
       </nav>
