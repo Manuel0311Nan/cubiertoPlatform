@@ -1,0 +1,101 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requireSuperadmin } from "@/modules/identity/session";
+import { requireOwner } from "@/modules/tenancy/panel";
+import { MODULE_KEYS } from "@/modules/tenancy/domain/modules";
+import { reportException } from "@/observability/report";
+import { setModuleOverride } from "./application/admin";
+import { openCustomerPortal, payPendingCheckout, startCheckout } from "./application/checkout";
+import { defaultBillingDeps } from "./application/deps";
+
+/**
+ * Server Actions de cobros. Finas: validan con Zod y llaman a `application/`.
+ * El local del panel sale de la sesión (CLAUDE.md §6.2); el del superadmin, del formulario,
+ * porque el superadmin puede actuar sobre cualquier local (PLT-09).
+ */
+
+const PLAN_PATH = "/panel/ajustes/plan";
+
+/** BILL-03: "Pagar y activar el plan" en el panel. Solo el OWNER. */
+export async function payPendingCheckoutAction(): Promise<void> {
+  const panel = await requireOwner();
+  const tenantId = panel.membership.tenantId;
+  const result = await payPendingCheckout(tenantId, panel.user.id, await defaultBillingDeps());
+  if (!result.ok) redirect(`${PLAN_PATH}?pago=error`);
+  redirect(result.url);
+}
+
+/** BILL-07: "Gestionar pago y facturas" abre el portal de Stripe con una sesión de un solo uso. */
+export async function openCustomerPortalAction(): Promise<void> {
+  const panel = await requireOwner();
+  const tenantId = panel.membership.tenantId;
+  let url: string | null = null;
+  try {
+    url = (await openCustomerPortal(tenantId, await defaultBillingDeps()))?.url ?? null;
+  } catch (error) {
+    reportException(error, { tenantId, tags: { billing: "portal" } });
+  }
+  redirect(url ?? `${PLAN_PATH}?portal=error`);
+}
+
+const tenantIdSchema = z.string().trim().min(1).max(64);
+
+const adminCheckoutSchema = z.object({
+  tenantId: tenantIdSchema,
+  modules: z.array(z.enum(MODULE_KEYS)),
+  pilot: z.literal("on").optional(),
+});
+
+function adminPath(tenantId: string, params: string): string {
+  return `/admin/locales/${encodeURIComponent(tenantId)}?${params}`;
+}
+
+/** BILL-03 (superadmin): prepara el enlace de pago del alta con lo que contrata el local. */
+export async function adminStartCheckoutAction(formData: FormData): Promise<void> {
+  const session = await requireSuperadmin();
+  const parsed = adminCheckoutSchema.safeParse({
+    tenantId: formData.get("tenantId"),
+    modules: formData.getAll("modules"),
+    pilot: formData.get("pilot") ?? undefined,
+  });
+  if (!parsed.success) redirect("/admin");
+  const { tenantId, modules, pilot } = parsed.data;
+  const result = await startCheckout(
+    { tenantId, request: { modules, pilot: pilot === "on" }, actorUserId: session.user.id },
+    await defaultBillingDeps(),
+  );
+  redirect(adminPath(tenantId, result.ok ? "pago=listo" : `error=${result.code}`));
+}
+
+/** BILL-03 (superadmin): "Generar otro enlace" con lo mismo que se eligió, si el anterior caducó. */
+export async function adminRenewCheckoutAction(formData: FormData): Promise<void> {
+  const session = await requireSuperadmin();
+  const parsed = tenantIdSchema.safeParse(formData.get("tenantId"));
+  if (!parsed.success) redirect("/admin");
+  const result = await payPendingCheckout(parsed.data, session.user.id, await defaultBillingDeps());
+  redirect(adminPath(parsed.data, result.ok ? "pago=listo" : `error=${result.code}`));
+}
+
+const overrideSchema = z.object({
+  tenantId: tenantIdSchema,
+  module: z.enum(MODULE_KEYS),
+  action: z.enum(["SUSPEND", "ACTIVATE", "RELEASE"]),
+  reason: z.string().trim().max(200).optional(),
+});
+
+/** PLT-09: suspender o activar un módulo a mano con motivo, o devolverlo al estado del pago. */
+export async function adminModuleOverrideAction(formData: FormData): Promise<void> {
+  const session = await requireSuperadmin();
+  const parsed = overrideSchema.safeParse({
+    tenantId: formData.get("tenantId"),
+    module: formData.get("module"),
+    action: formData.get("action"),
+    reason: formData.get("reason") ?? undefined,
+  });
+  if (!parsed.success) redirect("/admin");
+  const { tenantId, module, action, reason } = parsed.data;
+  const result = await setModuleOverride({ tenantId, module, action, reason: reason ?? null, actorUserId: session.user.id });
+  redirect(adminPath(tenantId, result.ok ? "modulo=ok" : `modulo=${result.code}&m=${module}`));
+}

@@ -242,7 +242,7 @@ Como superadmin quiero dar de alta un restaurante para empezar a configurarlo.
 - Crea `Tenant`, `Venue` vacío, `Invitation` OWNER y envía el email de invitación (vía outbox).
 - Slug reservado → error de validación. Lista completa en `../02-arquitectura.md` §7 (`app`, `admin`, `api`, `www`, `mail`, `panel`, `c`, `r`…); vive en una constante de `tenancy` y solo se amplía.
 - Slug que ya tiene otro local → error en el campo, sin crear nada.
-- **Módulos iniciales (23/11/2026, a confirmar):** hasta que exista el cobro (BILL-03), se activan como `ACTIVE` sin pago, igual que una activación manual del superadmin (§6): el formulario pide motivo (piloto, cortesía…) si se elige alguno y se guarda en `overrideReason`. Cuando llegue Stripe, el alta de pago los activará por el webhook.
+- **Módulos iniciales (5/12/2026):** el formulario pregunta cómo se activan. "Con pago por Stripe" o "Piloto con pago" no crean módulos: preparan el enlace de pago (BILL-03), que va en el email de invitación, y los módulos se activan con el webhook. "Sin pago (cortesía)" los activa ya como `ACTIVE` con motivo obligatorio en `overrideReason`, igual que una activación manual del superadmin (§6).
 - Todo en una transacción, con registro `tenant.created` en `AuditLog`. El email de invitación sale justo después (PLT-08); en la lista de locales, "Reenviar invitación" manda otro enlace mientras no se haya aceptado (el anterior deja de valer).
 
 ### PLT-02 · Aceptar invitación e iniciar sesión
@@ -308,7 +308,7 @@ Detalle y lista completa de eventos en `05-pagos.md` (BILL-08 y BILL-09).
 
 1. **Al momento, tras el commit.** Confirmación y "Hemos recibido tu solicitud" (RES-03), aviso al local (RES-04), confirmar o rechazar una `PENDING`, cancelación (RES-06) e invitaciones (PLT-01, ya en marcha, y PLT-03): el caso de uso guarda el evento en su transacción y lo envía con `after(() => dispatchOutboxEvent(id))`. Es el camino normal: casi todo sale aquí.
 2. **Barrido oportunista.** Las peticiones que ya tienen la base de datos despierta (el panel, sobre todo la vista del día de sala, que refresca cada 20 s durante el servicio, RES-08; y la página pública de reservas) lanzan con `after()` un barrido corto (`processDueOutboxEvents`, 5 eventos), como mucho una vez por minuto por instancia. No cuesta nada de más y cumple los reintentos de 1, 5 y 15 minutos mientras haya actividad, que es justo cuando hay reservas.
-3. **Un cron diario** (Hobby lo admite, programado en `vercel.json` desde el 4/12/2026), `/api/cron/daily` a las 8:00 UTC (9:00 en Madrid en invierno, 10:00 en verano; en Hobby salta en cualquier momento de esa hora): crea y envía los recordatorios de las reservas del día siguiente (RES-05), barre el outbox como red de seguridad y, más adelante, hace las tareas diarias de pagos (`05-pagos.md`). Una sola ruta para todo lo diario.
+3. **Un cron diario** (Hobby lo admite, programado en `vercel.json` desde el 4/12/2026), `/api/cron/daily` a las 8:00 UTC (9:00 en Madrid en invierno, 10:00 en verano; en Hobby salta en cualquier momento de esa hora): crea y envía los recordatorios de las reservas del día siguiente (RES-05), barre el outbox como red de seguridad y hace las tareas diarias de pagos (BILL-09, `05-pagos.md`). Una sola ruta para todo lo diario.
 
 Consecuencias que se aceptan:
 - El recordatorio sale a una hora fija del día anterior, no 24 h exactas antes (propuesta, pendiente de confirmar en `03-reservas.md` §9). Una reserva hecha para mañana después del cron no recibe recordatorio, igual que las hechas con menos de 24 h.

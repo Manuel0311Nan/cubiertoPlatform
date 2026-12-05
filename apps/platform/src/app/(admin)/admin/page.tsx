@@ -6,6 +6,7 @@ import { listTenants, type TenantListItem } from "@/modules/tenancy/application/
 import { SubmitButton } from "@/ui/forms/submit-button";
 
 const t = es.admin.tenants;
+const tb = es.billing.admin;
 
 export const metadata: Metadata = { title: t.metaTitle };
 
@@ -39,7 +40,7 @@ function OwnerCell({ tenant }: { tenant: TenantListItem }) {
   );
 }
 
-/** PLT-09 · D20 (mínimo): todos los locales y su invitación pendiente, con "Reenviar invitación". */
+/** PLT-09 · D20 (mínimo): todos los locales, su invitación pendiente ("Reenviar invitación") y su estado de pago (BILL-12). */
 export default async function TenantsPage({
   searchParams,
 }: {
@@ -47,6 +48,8 @@ export default async function TenantsPage({
 }) {
   const [tenants, params] = await Promise.all([listTenants(), searchParams]);
   const created = params.alta ? tenants.find((tenant) => tenant.slug === params.alta) : undefined;
+  // BILL-12 (mínimo): impagos arriba.
+  const attention = tenants.filter((tenant) => tenant.payment === "PAST_DUE" || tenant.payment === "SUSPENDED");
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-7 md:px-8">
@@ -66,6 +69,23 @@ export default async function TenantsPage({
       {params.reenviada ? <Notice tone="ok">{t.resent(params.reenviada)}</Notice> : null}
       {params.reenvio === "fallido" ? <Notice tone="error">{t.resendFailed}</Notice> : null}
 
+      {attention.length > 0 ? (
+        <section aria-labelledby="attention-title" className="flex flex-col gap-2 rounded-2xl border-2 border-tomato bg-white p-4">
+          <h2 id="attention-title" className="text-[1.125rem] font-[750]">
+            {tb.attentionTitle}
+          </h2>
+          <ul className="flex flex-col gap-1 text-[0.9375rem]">
+            {attention.map((tenant) => (
+              <li key={tenant.id}>
+                <Link href={`/admin/locales/${tenant.id}`} className="link">
+                  {tenant.payment === "SUSPENDED" ? tb.attentionSuspended(tenant.name) : tb.attentionPastDue(tenant.name)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {tenants.length === 0 ? (
         <p className="text-mute">{t.empty}</p>
       ) : (
@@ -76,6 +96,7 @@ export default async function TenantsPage({
                 <th scope="col" className="px-4 py-3 font-[650]">{t.columns.tenant}</th>
                 <th scope="col" className="px-4 py-3 font-[650]">{t.columns.modules}</th>
                 <th scope="col" className="px-4 py-3 font-[650]">{t.columns.owner}</th>
+                <th scope="col" className="px-4 py-3 font-[650]">{tb.paymentColumn}</th>
               </tr>
             </thead>
             <tbody>
@@ -103,6 +124,15 @@ export default async function TenantsPage({
                   </td>
                   <td className="px-4 py-3.5">
                     <OwnerCell tenant={tenant} />
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <span className={tenant.payment === "PAST_DUE" || tenant.payment === "SUSPENDED" ? "font-[650] text-tomato-ink" : undefined}>
+                      {tb.payment[tenant.payment]}
+                    </span>
+                    <br />
+                    <Link href={`/admin/locales/${tenant.id}`} className="link text-sm" aria-label={tb.viewTenantLabel(tenant.name)}>
+                      {tb.viewTenant}
+                    </Link>
                   </td>
                 </tr>
               ))}

@@ -5,18 +5,31 @@ import { es } from "@/i18n/es";
 import { SubmitButton } from "@/ui/forms/submit-button";
 import { useUserInvalidAria } from "@/ui/forms/use-user-invalid-aria";
 import { createTenantAction, type CreateTenantFormState } from "../actions";
-import { ACTIVATION_REASON_MAX_LENGTH, MODULE_KEYS, TENANT_NAME_MAX_LENGTH, type CreateTenantField } from "../domain/create-tenant";
+import {
+  ACTIVATION_REASON_MAX_LENGTH,
+  MODULE_KEYS,
+  TENANT_NAME_MAX_LENGTH,
+  type BillingMode,
+  type CreateTenantField,
+} from "../domain/create-tenant";
 import { SLUG_MAX_LENGTH, SLUG_MIN_LENGTH, suggestSlug } from "../domain/slug";
 
 const t = es.admin.createTenant;
+const tb = es.billing.admin.createBilling;
 
 /** El mismo patrón que valida el servidor (tenancy/domain/slug.ts), para avisar antes de enviar. */
 const SLUG_HTML_PATTERN = "[a-z0-9](?:[a-z0-9\\-]*[a-z0-9])?";
 
 const initialState: CreateTenantFormState = {
   status: "idle",
-  values: { name: "", slug: "", ownerEmail: "", modules: [], reason: "" },
+  values: { name: "", slug: "", ownerEmail: "", modules: [], reason: "", billing: "", billingName: "", billingTaxId: "" },
 };
+
+const BILLING_OPTIONS: { value: BillingMode; label: string; hint: string }[] = [
+  { value: "stripe", label: tb.stripe, hint: tb.stripeHint },
+  { value: "pilot", label: tb.pilot, hint: tb.pilotHint },
+  { value: "free", label: tb.free, hint: tb.freeHint },
+];
 
 function ErrorIcon() {
   return (
@@ -41,7 +54,7 @@ function Required() {
 }
 
 /** PLT-01 · D22: formulario de alta. Funciona sin JavaScript; con él, sugiere el slug desde el nombre. */
-export function CreateTenantForm({ platformDomain }: { platformDomain: string }) {
+export function CreateTenantForm({ platformDomain, billingEnabled }: { platformDomain: string; billingEnabled: boolean }) {
   const [state, formAction] = useActionState(createTenantAction, initialState);
   const formRef = useRef<HTMLFormElement>(null);
   const announcerRef = useRef<HTMLDivElement>(null);
@@ -53,13 +66,17 @@ export function CreateTenantForm({ platformDomain }: { platformDomain: string })
 
   // El slug sigue al nombre hasta que alguien lo escribe a mano (PLT-01: "sugerido desde el nombre, editable").
   const slugEdited = useRef(values.slug !== "" && values.slug !== suggestSlug(values.name));
-  // El motivo solo es obligatorio si se activa algún módulo sin pago.
+  // El motivo solo es obligatorio si se activa algún módulo sin pago (BILL-03: con pago, se activan al pagar).
   const [anyModule, setAnyModule] = useState(values.modules.length > 0);
+  const defaultBilling: BillingMode = billingEnabled ? "stripe" : "free";
+  const [billing, setBilling] = useState<string>(values.billing || defaultBilling);
+  const needsReason = anyModule && billing === "free";
   // El texto del error del slug que dio el servidor (reservado, ya usado…) hasta que se corrige.
   const [slugServerError, setSlugServerError] = useState<string | null>(null);
 
   useEffect(() => {
     setAnyModule(state.values.modules.length > 0);
+    if (state.values.billing) setBilling(state.values.billing);
     setSlugServerError(state.status === "invalid" ? state.slugError : null);
     // Tras un error del servidor, el foco va al primer campo marcado (guía `forms`).
     if (state.status === "invalid") {
@@ -203,16 +220,97 @@ export function CreateTenantForm({ platformDomain }: { platformDomain: string })
         ) : null}
       </fieldset>
 
+      <fieldset
+        className="flex flex-col gap-1"
+        aria-describedby={serverInvalid("billing") ? "billing-error" : undefined}
+        onChange={(event) => {
+          const checked = event.currentTarget.querySelector<HTMLInputElement>('input[name="billing"]:checked');
+          if (checked) setBilling(checked.value);
+        }}
+      >
+        <legend className="text-sm font-[650]">{tb.legend}</legend>
+        {!billingEnabled ? <p className="mb-1 text-[0.8125rem] leading-snug text-mute">{tb.stripeDisabled}</p> : null}
+        {BILLING_OPTIONS.map((option) => (
+          <label key={option.value} className="check">
+            <input
+              type="radio"
+              name="billing"
+              value={option.value}
+              defaultChecked={(values.billing || defaultBilling) === option.value}
+              disabled={option.value !== "free" && !billingEnabled}
+            />
+            <span>
+              <b className="font-[650]">{option.label}</b>
+              <span className="block text-sm text-mute">{option.hint}</span>
+            </span>
+          </label>
+        ))}
+        {serverInvalid("billing") ? (
+          <p id="billing-error" className="flex items-start gap-1.5 text-sm leading-snug text-tomato-ink">
+            <ErrorIcon />
+            <span>{tb.pilotNeedsPack}</span>
+          </p>
+        ) : null}
+      </fieldset>
+
+      {billing !== "free" ? (
+        <>
+          <div className="field flex flex-col gap-1.5">
+            <label htmlFor="billingName" className="text-sm font-[650]">
+              {tb.billingNameLabel}
+            </label>
+            <input
+              id="billingName"
+              name="billingName"
+              type="text"
+              maxLength={TENANT_NAME_MAX_LENGTH * 2}
+              autoComplete="organization"
+              defaultValue={values.billingName}
+              aria-describedby="billingName-hint"
+              className="input"
+            />
+            <p id="billingName-hint" className="text-[0.8125rem] leading-snug text-mute">
+              {tb.billingNameHint}
+            </p>
+          </div>
+          <div className="field flex flex-col gap-1.5">
+            <label htmlFor="billingTaxId" className="text-sm font-[650]">
+              {tb.taxIdLabel}
+            </label>
+            <input
+              id="billingTaxId"
+              name="billingTaxId"
+              type="text"
+              maxLength={20}
+              autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              defaultValue={values.billingTaxId}
+              aria-invalid={serverInvalid("billingTaxId") ? "true" : "false"}
+              aria-describedby={describedBy("billingTaxId", "billingTaxId-hint")}
+              data-error="billingTaxId-error"
+              data-server-invalid={serverInvalid("billingTaxId") ? "true" : undefined}
+              className="input"
+            />
+            <FieldError id="billingTaxId-error">{tb.taxIdError}</FieldError>
+            <p id="billingTaxId-hint" className="text-[0.8125rem] leading-snug text-mute">
+              {tb.taxIdHint}
+            </p>
+          </div>
+        </>
+      ) : null}
+
       <div className="field flex flex-col gap-1.5">
         <label htmlFor="reason" className="text-sm font-[650]">
           {t.reasonLabel}
-          {anyModule ? <Required /> : null}
+          {needsReason ? <Required /> : null}
         </label>
         <input
           id="reason"
           name="reason"
           type="text"
-          required={anyModule}
+          required={needsReason}
           minLength={3}
           maxLength={ACTIVATION_REASON_MAX_LENGTH}
           defaultValue={values.reason}

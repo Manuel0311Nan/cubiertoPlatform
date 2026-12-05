@@ -3,6 +3,7 @@ export {
   APP_DB_ROLE,
   TENANT_SCOPED_MODELS,
   TenantScopeError,
+  claimWebhookEvent,
   getTenantDb,
   type TenantDb,
   type TenantScopedModel,

@@ -10,6 +10,8 @@ Esquema único (`prisma/schema.prisma`), migraciones, seed y los dos clientes de
 | `getTenantDb(tenantId).$tenantTransaction(fn)` | Varias operaciones atómicas del local, p. ej. cambio + `OutboxEvent` (§6.5) | Igual, para toda la transacción |
 | `getSystemDb()` | Solo `Tenant`, `User`, `ProcessedWebhook`; resolver el slug; superadmin; procesos que recorren todos los locales (outbox, RGPD); leer las membresías al iniciar sesión | Ninguna: corre como dueño de las tablas |
 
+**Webhooks (BILL-08):** el id del evento se registra con `claimWebhookEvent(tx, id, source)` dentro de la `$tenantTransaction` que aplica sus cambios (el rol de la app solo puede leer e insertar en `ProcessedWebhook`, que no tiene datos de clientes). El local sale del cliente de Stripe (`Tenant.stripeCustomerId`, con systemDb), nunca del cuerpo del evento.
+
 Con `getTenantDb`, las relaciones se escriben con sus claves (`venueId`), no con escrituras anidadas, y `create` lleva el `tenantId` del tenant activo (si no coincide, `TenantScopeError`).
 
 ## Tabla nueva con datos de un local

@@ -1,4 +1,5 @@
 import { getSystemDb } from "@cubierto/db";
+import { paymentSummary, type PaymentSummary } from "@/modules/billing/application/admin";
 import { invitationState, type InvitationState } from "@/modules/identity/domain/invitation";
 import type { ModuleKeyValue } from "../domain/create-tenant";
 
@@ -12,6 +13,8 @@ export interface TenantListItem {
   owners: number;
   /** Invitación OWNER más reciente sin aceptar, para reenviarla (null si no queda ninguna). */
   pendingOwnerInvitation: { id: string; email: string; state: Exclude<InvitationState, "ACCEPTED"> } | null;
+  /** BILL-12 (mínimo): columna "Pago". */
+  payment: PaymentSummary;
 }
 
 /**
@@ -27,7 +30,9 @@ export async function listTenants(now = new Date()): Promise<TenantListItem[]> {
       slug: true,
       name: true,
       createdAt: true,
-      modules: { where: { status: { in: ["ACTIVE", "PAST_DUE"] } }, select: { module: true } },
+      modules: { select: { module: true, status: true, overrideReason: true } },
+      subscription: { select: { stripeStatus: true, pastDueSince: true } },
+      billingCheckouts: { where: { status: "OPEN" }, take: 1, select: { id: true } },
       _count: { select: { memberships: { where: { role: "OWNER", deletedAt: null } } } },
       invitations: {
         where: { role: "OWNER", acceptedAt: null, revokedAt: null },
@@ -46,9 +51,16 @@ export async function listTenants(now = new Date()): Promise<TenantListItem[]> {
       slug: tenant.slug,
       name: tenant.name,
       createdAt: tenant.createdAt,
-      modules: tenant.modules.map((m) => m.module),
+      modules: tenant.modules.filter((m) => m.status === "ACTIVE" || m.status === "PAST_DUE").map((m) => m.module),
       owners: tenant._count.memberships,
       pendingOwnerInvitation: invitation && state && state !== "ACCEPTED" ? { id: invitation.id, email: invitation.email, state } : null,
+      payment: paymentSummary({
+        stripeStatus: tenant.subscription?.stripeStatus ?? null,
+        pastDueSince: tenant.subscription?.pastDueSince ?? null,
+        hasOpenCheckout: tenant.billingCheckouts.length > 0,
+        hasCourtesy: tenant.modules.some((m) => m.status === "ACTIVE" && m.overrideReason !== null),
+        now,
+      }),
     };
   });
 }

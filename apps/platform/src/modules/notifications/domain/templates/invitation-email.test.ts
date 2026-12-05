@@ -20,4 +20,13 @@ describe("PLT-01 · email de invitación", () => {
     expect(message.html).not.toContain("<Pepe>");
     expect(message.text).toContain("personal");
   });
+
+  test("BILL-03: con pago pendiente, la invitación lleva también el enlace de pago y dice que vale 24 horas", () => {
+    const paymentUrl = "https://checkout.stripe.com/c/pay/cs_test_123";
+    const message = invitationEmail({ to: "a@b.test", tenantName: "Casa Brezo", role: "OWNER", url, paymentUrl });
+    expect(message.text).toContain(paymentUrl);
+    expect(message.text).toContain("24 horas");
+    expect(message.html).toContain(`href="${paymentUrl}"`);
+    expect(invitationEmail({ to: "a@b.test", tenantName: "Casa Brezo", role: "OWNER", url }).text).not.toContain("Stripe");
+  });
 });

@@ -1,6 +1,6 @@
 # 05 · Pagos y suscripciones (Stripe)
 
-**Estado:** Borrador v0.2 (19/11/2026: alta del pack con primer mes y oferta del piloto) · **Fase:** F0 (modo prueba) → modo real antes del piloto · **Depende de:** `00-plataforma.md` · **Owner:** Manuel
+**Estado:** Borrador v0.3 (5/12/2026: BILL-01, 02, 03, 07, 08, 09 y 10 construidos en modo prueba; antes, 19/11/2026: alta del pack con primer mes y oferta del piloto) · **Fase:** F0 (modo prueba) → modo real antes del piloto · **Depende de:** `00-plataforma.md` · **Owner:** Manuel
 
 Desarrolla el contexto `billing` de `00-plataforma.md` (§4 y §6, PLT-06 y PLT-07). Si algo de aquí contradice a la plataforma, manda esta spec y se corrige la otra en el mismo PR.
 
@@ -62,6 +62,8 @@ Amplía la tabla de `00-plataforma.md` §6:
 | `customer.subscription.deleted` | `canceled` | `CANCELED` | Datos 90 días (PLT-10) |
 | `customer.subscription.updated` con `cancel_at_period_end` | igual | igual hasta el fin del periodo | "Tu plan termina el …" en el panel |
 
+`incomplete` (el adeudo SEPA del alta rechazado) se trata como `past_due`. Si se paga un módulo que estaba activo sin pago (cortesía del superadmin), al completarse el Checkout se quita su `overrideReason` y pasa a mandar el pago (5/12/2026, a confirmar); una suspensión manual se mantiene.
+
 Reintentos de cobro: los de Stripe (Smart Retries) durante 14 días. Al agotarse, la suscripción pasa a `unpaid`, **no** se cancela, para no perder la relación si el cliente paga tarde.
 
 ## 6. Modelo de datos
@@ -73,13 +75,15 @@ model Subscription {
   id                   String  @id @default(cuid())
   tenantId             String  @unique              // una suscripción viva por tenant
   stripeSubscriptionId String  @unique
-  stripeStatus         String                       // active | trialing | past_due | unpaid | canceled | incomplete
+  stripeStatus         String                       // active | trialing | past_due | unpaid | canceled | incomplete…
   plan                 BillingPlan                  // PACK | MODULES
-  currentPeriodEnd     DateTime
+  currentPeriodEnd     DateTime                     // desde la API 2025-03-31 viene de los items
   cancelAtPeriodEnd    Boolean @default(false)
   trialEnd             DateTime?
   pastDueSince         DateTime?                    // para pasar a SUSPENDED a los 14 días
-  items                Json                         // [{ lookupKey, stripeItemId, module? }]
+  items                Json                         // [{ lookupKey, stripeItemId, unitAmountCents, quantity }]
+  discount             Json?                        // { couponId, percentOff, end } (BILL-11)
+  paymentMethod        Json?                        // { type: card | sepa_debit | other, brand, last4 } (BILL-10)
   updatedAt            DateTime @updatedAt
 }
 
@@ -97,7 +101,20 @@ model BillingInvoice {                             // espejo para la lista del p
   @@index([tenantId, issuedAt])
 }
 
-model PendingModuleChange {                        // bajas programadas al final del periodo
+model BillingCheckout {                            // enlace de pago del alta (BILL-03), 5/12/2026
+  id              String   @id @default(cuid())
+  tenantId        String
+  request         Json                             // { modules, pilot }: para regenerarlo igual si caduca
+  status          BillingCheckoutStatus            // OPEN | COMPLETED | EXPIRED
+  stripeSessionId String?  @unique
+  url             String?
+  expiresAt       DateTime?
+  createdByUserId String?
+  completedAt     DateTime?
+  @@index([tenantId, createdAt])
+}
+
+model PendingModuleChange {                        // bajas programadas al final del periodo (BILL-06, sin construir)
   id        String   @id @default(cuid())
   tenantId  String
   module    ModuleKey
@@ -109,7 +126,7 @@ model PendingModuleChange {                        // bajas programadas al final
 }
 ```
 
-`Tenant.stripeCustomerId` ya existe. Ningún importe en `Float` (`CLAUDE.md` §6.7).
+`Tenant.stripeCustomerId` ya existe; `Tenant.billingName` y `Tenant.billingTaxId` copian la razón social y el NIF del `Customer` para el panel (BILL-02). Ningún importe en `Float` (`CLAUDE.md` §6.7).
 
 ## 7. Historias de usuario
 
@@ -128,7 +145,8 @@ Como Manuel quiero crear los productos y precios con un comando para tener el mi
 Como Manuel quiero que, al dar de alta un local, su dueño pague cuota y alta en un solo paso.
 - En PLT-01, el superadmin elige módulos (o pack) y el alta: `pack_setup`, `pilot_setup` (locales del piloto), `site_setup` (499 € IVA incluido), o ninguna (solo carta o reservas no tienen alta).
 - Se genera una sesión de Checkout en modo `subscription` con los precios mensuales + el precio de alta como línea de pago único, IVA 21 %, tarjeta y SEPA, en español (`locale: es`).
-- El enlace de pago va en el email de invitación y se ve en el panel ("Completa el pago para activar tu plan") hasta que se paga. Caduca a las 24 h; el superadmin o el OWNER generan otro.
+- El enlace de pago va en el email de invitación y se ve en el panel ("Completa el pago para activar tu plan") hasta que se paga. Caduca a las 24 h; el superadmin o el OWNER generan otro con lo mismo que se eligió (`BillingCheckout`). Generar uno nuevo caduca en Stripe el anterior: nunca hay dos vigentes.
+- Con pago, el alta (PLT-01) no crea módulos: los crea el webhook. Sigue existiendo el alta sin pago (cortesía, con motivo).
 - Con `pack_setup` o `pilot_setup`, la sesión lleva `subscription_data.trial_period_days: 30`: el alta cubre el primer mes. En la factura, el concepto del alta dice "Alta del pack completo (incluye el primer mes)".
 - Ejemplo pack: primera factura = 412,40 € + 86,60 € de IVA = **499,00 €**. Desde el segundo mes, 95,59 € al mes.
 - Ejemplo piloto: primera factura = 206,61 € + 43,39 € de IVA = **250,00 €**. Del segundo al duodécimo mes, 86,03 € con el 10 % del piloto (71,10 € + 14,93 € de IVA); desde el mes 13, 95,59 € (BILL-11).
@@ -195,7 +213,7 @@ Sustituye el detalle de PLT-07.
 - **Factura completa** a empresas y autónomos con los datos de BILL-10. Numeración correlativa sin saltos: una sola serie en Stripe para toda la cuenta.
 - **Veri\*factu:** obligatorio el 1/1/2027 para sociedades y el 1/7/2027 para autónomos (Real Decreto-ley 15/2025). Ver BILL-13.
 - **Retención de IRPF:** depende de cómo esté dado de alta Manuel (actividad empresarial o profesional). Si hubiera que practicarla, Stripe no la resuelve bien: cerrar con el gestor antes del modo real (§10).
-- **Condiciones del servicio:** el Checkout enlaza las condiciones y la privacidad de la plataforma (pendientes de abogado, `00-necesidades.md` §6) y pide aceptarlas (`consent_collection.terms_of_service`).
+- **Condiciones del servicio:** el Checkout enlaza las condiciones y la privacidad de la plataforma (pendientes de abogado, `00-necesidades.md` §6) y pide aceptarlas (`consent_collection.terms_of_service`). Implementado tras `STRIPE_REQUIRE_TERMS=true`: Stripe exige antes la URL de las condiciones en la cuenta.
 
 ## 9. Requisitos no funcionales y tests clave
 
@@ -227,3 +245,5 @@ Tests que nombran su ID:
 - [ ] **Retención de IRPF** según el epígrafe de Manuel. Consultar al gestor.
 - [ ] **Veri\*factu:** app de Stripe o programa del gestor (BILL-13). Decidir antes de marzo de 2027.
 - [ ] **Precio anual** (ya pendiente en `00-plataforma.md` §10).
+- [ ] **Cortesía que pasa a pago** (5/12/2026): al pagarse un módulo que estaba activo sin pago se quita la cortesía. ¿De acuerdo?
+- [ ] **Efectos de `SUSPENDED`** (00-plataforma §6): 503 del módulo en lo público y panel en solo lectura. Hoy un módulo suspendido se comporta como no contratado (404 en público, oferta en el panel).

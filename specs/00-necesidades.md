@@ -76,7 +76,7 @@ Lista de partida; se completa en cada PR que añada una.
 | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Sesiones y enlaces de entrada de Better Auth. La URL es la de `app.` (`http://app.localhost:3000` en local) | F0 |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Envío de emails y remitente. Sin clave, en local los emails salen en la consola; en producción es obligatoria | F0 |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Cobros y webhook (`05-pagos.md`) | F0 |
-| `STRIPE_PORTAL_CONFIGURATION_ID` | Configuración del portal de cliente (BILL-07) | F0 |
+| `STRIPE_REQUIRE_TERMS` | `true` para pedir aceptar las condiciones en Checkout, cuando estén publicadas y su URL puesta en Stripe (05-pagos §8). El portal (BILL-07) no necesita variable: lo crea `pnpm stripe:seed` | Antes del piloto |
 | `VERCEL_API_TOKEN`, `VERCEL_TEAM_ID` | Comprobar el dominio del proyecto de Vercel de cada web (WEB-08) | F1 |
 | `DEPLOY_HOOK_ENCRYPTION_KEY` | Cifrar los Deploy Hooks de las webs guardados en la base de datos (WEB-14) | F1 |
 | `CRON_SECRET` | Proteger `/api/cron/*` | F0 |
