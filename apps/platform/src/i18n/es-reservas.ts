@@ -75,6 +75,16 @@ export const publicReservations = {
   calendarTitle: (venue: string) => `Reserva en ${venue}`,
   calendarDescription: (people: number, code: string) => `${people === 1 ? "1 persona" : `${people} personas`}. Código de reserva: ${code}.`,
   weekdays,
+  waitlistOffer: (shift: string) => `¿No hay hora que te venga bien? Apúntate a la lista de espera de ${shift}`,
+  waitlistStep: "Lista de espera: tus datos",
+  waitlistSummary: (shift: string, people: string, day: string) => `Lista de espera de ${shift}: ${people}, ${day}`,
+  waitlistIntro: "No es una reserva. Si se libera un hueco, el local te confirma la mesa por email.",
+  waitlistTime: "Hora que prefieres",
+  waitlistSubmit: "Apuntarme a la lista de espera",
+  waitlistSubmitting: "Apuntándote…",
+  waitlistDoneTitle: (name: string) => `Te hemos apuntado, ${name}`,
+  waitlistDoneBody: (time: string) => `Estás en la lista de espera para las ${time}. Si se libera un hueco, el local te confirma la mesa por email. Si no te escribe, no tienes reserva.`,
+  alreadyWaiting: "Ya estás en la lista de espera de ese turno con este teléfono.",
 };
 
 export const reservationSettings = {

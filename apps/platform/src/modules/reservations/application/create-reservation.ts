@@ -27,6 +27,18 @@ export interface NewReservation {
   comment: string | null;
   marketingConsent: boolean;
   source: ReservationSource;
+  /** Notas internas del personal (RES-09). */
+  staffNotes?: string | null;
+}
+
+/**
+ * RES-09: reserva apuntada por el personal. Sin el tope de grupo online, sin la antelación mínima
+ * y sin el límite por teléfono de RES-14; entra confirmada. `force` (solo OWNER, lo comprueba la
+ * acción) la guarda aunque el hueco esté lleno y lo deja registrado en `ReservationEvent`.
+ */
+export interface StaffBooking {
+  actorUserId: string;
+  force: boolean;
 }
 
 export interface CreatedReservation {
@@ -50,19 +62,20 @@ export type CreateReservationResult =
   | { ok: false; code: "PHONE_LIMIT" };
 
 /** Clave del cerrojo: entero de 64 bits a partir del texto, calculado por PostgreSQL. */
-async function lockDay(tx: TenantTransaction, venueId: string, date: string): Promise<void> {
+export async function lockDay(tx: TenantTransaction, venueId: string, date: string): Promise<void> {
   const key = `reservations:${venueId}:${date}`;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
 }
 
-async function upsertCustomer(
+export async function upsertCustomer(
   tx: TenantTransaction,
   tenantId: string,
-  input: { name: string; phone: string; email: string | null; marketingConsent: boolean },
+  input: { name: string; phone: string | null; email: string | null; marketingConsent: boolean },
   now: Date,
 ): Promise<string> {
   // ON CONFLICT: dos reservas a la vez del mismo teléfono en días distintos no chocan.
   // Se conservan el nombre y el email que ya tenía la ficha (el personal puede haberlos corregido).
+  // Sin teléfono (un walk-in) no hay conflicto posible: siempre es una ficha nueva.
   const rows = await tx.$queryRaw<{ id: string }[]>`
     INSERT INTO "Customer" ("id", "tenantId", "name", "phone", "email", "marketingConsentAt", "createdAt", "updatedAt")
     VALUES (${randomUUID()}, ${tenantId}, ${input.name}, ${input.phone}, ${input.email},
@@ -75,7 +88,7 @@ async function upsertCustomer(
   return rows[0]!.id;
 }
 
-async function uniqueCode(tx: TenantTransaction): Promise<string> {
+export async function uniqueCode(tx: TenantTransaction): Promise<string> {
   for (let attempt = 0; attempt < 10; attempt++) {
     const code = generateReservationCode();
     if (!(await tx.reservation.findFirst({ where: { code }, select: { id: true } }))) return code;
@@ -83,7 +96,12 @@ async function uniqueCode(tx: TenantTransaction): Promise<string> {
   throw new Error("No se ha encontrado un código de reserva libre");
 }
 
-export async function createReservation(tenantId: string, input: NewReservation, now = new Date()): Promise<CreateReservationResult> {
+export async function createReservation(
+  tenantId: string,
+  input: NewReservation,
+  now = new Date(),
+  staff?: StaffBooking,
+): Promise<CreateReservationResult> {
   const db = getTenantDb(tenantId);
   return db.$tenantTransaction(
     async (tx) => {
@@ -101,25 +119,29 @@ export async function createReservation(tenantId: string, input: NewReservation,
         shifts: config.shifts,
         closures: day.closures,
         bookings: day.bookings,
+        ignoreOnlineLimits: Boolean(staff),
       });
       if (availability.status === "large_group") return { ok: false, code: "LARGE_GROUP", maxOnlinePartySize: availability.maxOnlinePartySize };
       const slot = findSlot(availability, input.time);
       if (!slot) return { ok: false, code: "SLOT_UNAVAILABLE" };
-      if (!slot.available) return { ok: false, code: "SLOT_FULL", alternatives: nearestAvailable(availability, slot.startsAt) };
+      const forced = !slot.available && Boolean(staff?.force);
+      if (!slot.available && !forced) return { ok: false, code: "SLOT_FULL", alternatives: nearestAvailable(availability, slot.startsAt) };
 
-      const { start, end } = dayBounds(input.date, venue.timezone);
-      const sameDay = await tx.reservation.count({
-        where: {
-          venueId: venue.id,
-          status: { in: [...CAPACITY_STATUSES] },
-          startsAt: { gte: start, lt: end },
-          customer: { phone: input.phone },
-        },
-      });
-      if (sameDay >= MAX_ACTIVE_PER_PHONE_PER_DAY) return { ok: false, code: "PHONE_LIMIT" };
+      if (!staff) {
+        const { start, end } = dayBounds(input.date, venue.timezone);
+        const sameDay = await tx.reservation.count({
+          where: {
+            venueId: venue.id,
+            status: { in: [...CAPACITY_STATUSES] },
+            startsAt: { gte: start, lt: end },
+            customer: { phone: input.phone },
+          },
+        });
+        if (sameDay >= MAX_ACTIVE_PER_PHONE_PER_DAY) return { ok: false, code: "PHONE_LIMIT" };
+      }
 
       const customerId = await upsertCustomer(tx, tenantId, input, now);
-      const status: ReservationStatus = rules.autoConfirm ? "CONFIRMED" : "PENDING";
+      const status: ReservationStatus = staff || rules.autoConfirm ? "CONFIRMED" : "PENDING";
       const cancelToken = generateCancelToken();
       const durationMinutes = availability.status === "ok" ? availability.durationMinutes : 0;
       const reservation = await tx.reservation.create({
@@ -134,6 +156,7 @@ export async function createReservation(tenantId: string, input: NewReservation,
           status,
           source: input.source,
           customerComment: input.comment,
+          staffNotes: input.staffNotes ?? null,
           shiftId: slot.shiftId,
           cancelTokenHash: hashCancelToken(cancelToken),
           confirmedAt: status === "CONFIRMED" ? now : null,
@@ -141,7 +164,14 @@ export async function createReservation(tenantId: string, input: NewReservation,
         select: { id: true, code: true, status: true, startsAt: true, durationMinutes: true, partySize: true },
       });
       await tx.reservationEvent.create({
-        data: { tenantId, reservationId: reservation.id, type: "created", data: { source: input.source, status } },
+        data: {
+          tenantId,
+          reservationId: reservation.id,
+          type: "created",
+          actorUserId: staff?.actorUserId ?? null,
+          // RES-09: una reserva forzada por encima de la capacidad queda registrada.
+          data: { source: input.source, status, ...(forced ? { forced: true } : {}) },
+        },
       });
       // RES-03 y RES-04 (emails al comensal y al local) registran su canal para este evento.
       // El token del enlace para cancelar (RES-06) solo viaja aquí y se borra al enviarse.

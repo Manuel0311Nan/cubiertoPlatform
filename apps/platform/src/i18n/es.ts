@@ -1,5 +1,6 @@
 import { carta } from "./es-carta";
 import { publicReservations, reservationSettings } from "./es-reservas";
+import { customers, reservationsDay } from "./es-sala";
 
 /**
  * Textos de la interfaz en español de España (CLAUDE.md §7). Tuteo, frases cortas, sin mayúsculas
@@ -630,6 +631,8 @@ export const es = {
   publicMenu: carta.publicMenu,
   publicReservations,
   reservationSettings,
+  reservationsDay,
+  customers,
   globalError: {
     title: "Algo ha fallado",
     body: "Ha habido un error inesperado. Ya nos ha llegado el aviso. Prueba otra vez y, si sigue pasando, escríbenos a hola@cubierto.site.",

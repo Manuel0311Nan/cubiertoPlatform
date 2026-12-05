@@ -188,6 +188,17 @@ Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
 ## F3 · Reservas · pendiente
 RES-12 (sin overbooking) primero; después reservar desde la web y el widget, emails, cancelación por enlace, vista del día, plano de sala, clientes, lista de espera y WhatsApp. Aquí llegan el barrido del outbox desde el panel, el cron diario y los recordatorios, el email de reseña (RES-19) y la confirmación y el recordatorio por WhatsApp (RES-20, necesita el VPS con n8n).
 
+#### Sala del día, reserva manual, lista de espera y fichas · RES-08, RES-09, RES-10, RES-13 (4/12/2026, PR pendiente)
+- **Reservas** (`/panel/reservas`, OWNER y STAFF): selector de día (anterior, hoy, siguiente o una fecha), reservas agrupadas por turno y hora con nombre, personas, estado, origen, teléfono, visitas y no presentados, comentario, notas y alergias (solo con consentimiento). Totales por turno: reservas, cubiertos y cubiertos sentados (los que ya han llegado: sentados y completados).
+- **Acciones de un toque:** Confirmar (pendientes), Sentar, Completar, No presentado y Cancelar (pide confirmación). Cada cambio comprueba la transición de §5, deja un `ReservationEvent` con quién lo hizo y suma visitas o no presentados en la ficha. Dos toques a la vez cambian la reserva una sola vez. "Mesa y notas": asignar una mesa activa (opcional, sustituye la que hubiera) y notas internas.
+- **Se actualiza sola** cada 20 s y al volver a la pestaña ("Actualizado hace X s" y botón "Actualizar"), salvo mientras se escribe en un formulario. Las pendientes salen destacadas y con un aviso arriba.
+- **Nueva reserva** (RES-09): día, hora, personas, nombre, teléfono, email opcional, origen Teléfono o WhatsApp y notas. Entra confirmada, sin el tope de grupo online ni la antelación mínima, con las mismas reglas de capacidad (cerrojo de RES-12). Si no cabe, horas libres cerca; el OWNER puede "Forzar y guardar" y queda `forced: true` en el evento.
+- **Entra sin reserva** (walk-in, solo el día de hoy): personas y nombre opcional; queda sentada a la hora actual, en el turno abierto o el más cercano. No mira la capacidad (ya están dentro) y no sale en Clientes si no tiene teléfono ni email.
+- **Lista de espera** (RES-10): en la página pública, bajo cada turno con alguna hora completa, "¿No hay hora que te venga bien? Apúntate a la lista de espera". El comensal elige la hora que prefiere y deja sus datos; no ocupa plazas. Una vez por teléfono, turno y día. En la sala, "Confirmar reserva" a esa hora u otra del turno (vuelve a mirar la capacidad con el cerrojo; el OWNER puede forzar) o "Descartar".
+- **Clientes** (`/panel/clientes`, RES-13): búsqueda por nombre, teléfono (también con espacios o a trozos) o email, sin datos de salud. Ficha con contacto, visitas, no presentados, alergias (solo con consentimiento), notas internas e historial de reservas. "Anonimizar cliente", solo OWNER: borra nombre, teléfono, email, notas, alergias y los comentarios de sus reservas, y conserva las reservas.
+- **Avisos al comensal:** confirmar una pendiente o una de la lista de espera, rechazarla o cancelar una confirmada devuelve qué aviso toca (`confirmed`, `rejected`, `cancelled`). Lo guarda en el outbox el hilo de avisos (RES-03), en el sitio marcado dentro de la transacción.
+- Sin migración nueva ni dependencias nuevas. 25 tests nuevos (incluido aislamiento entre locales y 10 confirmaciones a la vez desde la lista de espera por el último hueco).
+
 ## Antes del piloto · pendiente
 Stripe (PLT-06, PLT-07, `05-pagos.md`), RGPD (PLT-10), superadmin completo (PLT-09) y panel instalable (PLT-12).
 
@@ -228,6 +239,9 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 | 4/12 | Un turno no cruza la medianoche y la duración se configura en tres tramos (pequeños, medianos y el resto) | Casi ninguna reserva empieza después de las 0:00 (la reserva sí puede acabar después). Tres tramos se rellenan antes que una tabla libre. **A confirmar por Manuel** |
 | 4/12 | Límite de peticiones en una tabla de PostgreSQL (`RateLimitHit`) | Las funciones de Vercel no comparten memoria y no hace falta otro servicio (Redis) |
 | 4/12 | Horas en la zona del local con Intl, sin date-fns-tz | Ya lo usaban la carta y los cierres; una dependencia menos. Los cambios de hora tienen tests |
+| 4/12 | La sala se refresca con `router.refresh()` cada 20 s, sin TanStack Query | Una dependencia menos y sin ruta de API que repita la consulta de la página; los formularios conservan lo escrito |
+| 4/12 | Lista de espera ofrecida en cada turno con alguna hora completa, no solo cuando no queda ninguna | Quien quiere las 14:00 no se conforma con las 15:30. **A confirmar por Manuel** |
+| 4/12 | Anonimizar un cliente borra también los comentarios de sus reservas | Son texto libre suyo y pueden llevar una alergia o un nombre |
 
 ## Decisiones pendientes que afectan a lo construido
 - Módulos activos sin pago en el alta (PLT-01).

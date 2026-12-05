@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { publicReservations as t } from "@/i18n/es-reservas";
-import { bookAction } from "@/modules/reservations/actions";
+import { bookAction, waitlistAction } from "@/modules/reservations/actions";
 import { getAvailability } from "@/modules/reservations/application/availability";
 import { getReservationConfig, resolvePublicReservationsTenant } from "@/modules/reservations/application/config";
 import { hitRateLimit } from "@/modules/reservations/application/rate-limit";
@@ -12,7 +12,7 @@ import { addDaysToDate, isLocalDate, isLocalTime, localToday } from "@/modules/r
 import { BookingForm } from "@/modules/reservations/ui/booking-form";
 
 type Params = { slug: string };
-type Search = { personas?: string; dia?: string; fecha?: string; hora?: string; embed?: string };
+type Search = { personas?: string; dia?: string; fecha?: string; hora?: string; embed?: string; espera?: string };
 
 /** La disponibilidad nunca se sirve de una página estática (RES-01). */
 export const dynamic = "force-dynamic";
@@ -110,13 +110,16 @@ export default async function PublicReservationsPage({ params, searchParams }: {
 
   const largeGroup = partySize !== null && partySize > rules.maxOnlinePartySize;
   const step2 = slot?.available && partySize && pickedDay && time;
+  // RES-10: lista de espera de un turno con alguna hora completa.
+  const waitShift = !step2 && availability?.status === "ok" && query.espera ? availability.shifts.find((s) => s.shiftId === query.espera && s.slots.some((x) => !x.available)) : undefined;
+  const waitTime = waitShift ? (waitShift.slots.find((x) => x.time === time) ?? waitShift.slots.find((x) => !x.available) ?? waitShift.slots[0]!).time : null;
 
   return (
     <div style={theme} className="min-h-dvh bg-[var(--carta-bg)] text-[1.0625rem] text-[var(--carta-ink)] [accent-color:var(--carta-ink)]">
       <div className="mx-auto flex max-w-xl flex-col gap-6 px-4 py-6 md:px-6">
         <header className="flex flex-col gap-1">
           <h1 className="text-[2rem] leading-[1.05] font-[750] tracking-[-0.03em]">{t.title(venue.name || tenant.name)}</h1>
-          <p className="font-[600] text-[var(--carta-mute)]">{step2 ? t.step2 : t.step1}</p>
+          <p className="font-[600] text-[var(--carta-mute)]">{step2 ? t.step2 : waitShift ? t.waitlistStep : t.step1}</p>
         </header>
 
         <main className="flex flex-col gap-6">
@@ -133,6 +136,21 @@ export default async function PublicReservationsPage({ params, searchParams }: {
               alternativesHref={qs({ personas: String(partySize), dia: pickedDay })}
               policyText={rules.policyText}
               calendarPath={`${base}/calendario`}
+            />
+          ) : waitShift && waitTime && partySize && pickedDay ? (
+            <BookingForm
+              action={waitlistAction.bind(null, slug, waitShift.shiftId)}
+              venueName={venue.name}
+              date={pickedDay}
+              time={waitTime}
+              partySize={partySize}
+              embed={embed}
+              summary={t.waitlistSummary(waitShift.name, t.peopleOption(partySize), dayLabel(pickedDay, today))}
+              changeHref={qs({ personas: String(partySize), dia: pickedDay })}
+              alternativesHref={qs({ personas: String(partySize), dia: pickedDay })}
+              policyText={null}
+              calendarPath={`${base}/calendario`}
+              waitlist={{ times: waitShift.slots.map((x) => x.time) }}
             />
           ) : (
             <>
@@ -222,6 +240,11 @@ export default async function PublicReservationsPage({ params, searchParams }: {
                             </Chip>
                           ))}
                         </div>
+                        {shift.slots.some((x) => !x.available) ? (
+                          <a href={qs({ personas: String(partySize), dia: pickedDay, espera: shift.shiftId })} className="link mt-1 self-start">
+                            {t.waitlistOffer(shift.name)}
+                          </a>
+                        ) : null}
                       </fieldset>
                     ))}
                     <button type="submit" className="btn btn-primary btn-lg">
