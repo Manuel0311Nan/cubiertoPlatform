@@ -30,6 +30,7 @@ export const TENANT_SCOPED_MODELS = [
   "MenuItem",
   "MenuSettings",
   "MenuImport",
+  "Translation",
   "ReservationSettings",
   "Shift",
   "Customer",

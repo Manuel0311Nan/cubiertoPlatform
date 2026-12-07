@@ -157,6 +157,7 @@ model Tenant {
   closedDates         ClosedDate[]
   /// Sesiones con este local como activo (PLT-02)
   menuImports         MenuImport[]
+  translations        Translation[]
   activeSessions      Session[]
   aiSettings          AiSettings?
   aiUsage             AiUsage[]
@@ -479,18 +480,24 @@ model ClosedDate {
 
 /// "Sala", "Terraza", "Planta alta"
 model FloorZone {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   tenantId    String
   venueId     String
   name        String
   position    Int
   /// Barra, cocina, paredes, puertas: [{ type, x, y, width, height, rotation, label }]
-  fixtures    Json     @default("[]")
-  /// Foto del local de fondo del plano (RES-16, plano sobre foto). Tamaño en píxeles para encajarla en el lienzo de 1000 × 1000.
+  fixtures    Json      @default("[]")
+  /// Sin uso: sustituida por `photoKey` (las fotos se guardan por clave en R2, 00-necesidades §4).
+  /// Se quitará en una migración posterior (expand → contract, CLAUDE.md §8)
   photoUrl    String?
+  /// RES-16 (plano sobre foto): clave de la foto del local en el almacén de imágenes (modules/media).
+  /// Ancho y alto en píxeles para encajarla en el lienzo de 1000 × 1000 sin deformarla
+  photoKey    String?
   photoWidth  Int?
   photoHeight Int?
-  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  /// RES-21: borrar una zona desde el panel es un borrado lógico (CLAUDE.md §11); sus mesas pasan a "Sin colocar"
+  deletedAt   DateTime? @db.Timestamptz(3)
 
   tenant Tenant  @relation(fields: [tenantId], references: [id])
   venue  Venue   @relation(fields: [venueId, tenantId], references: [id, tenantId])
@@ -676,6 +683,10 @@ model MenuItem {
   needsReview        Boolean    @default(false)
   /// MENU-11: alérgenos que sugiere la IA. Nunca se copian solos a `allergens` (CLAUDE.md §11)
   suggestedAllergens Allergen[] @default([])
+  /// MENU-03: clave de la foto del plato en el almacén de imágenes (modules/media), no la URL
+  imageKey           String?
+  /// MENU-07: no traducir el nombre de este plato ("Pulpo a feira" se queda así)
+  keepName           Boolean    @default(false)
   position           Int
   createdAt          DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime   @updatedAt @db.Timestamptz(3)
@@ -714,6 +725,36 @@ enum MenuImportStatus {
   RUNNING
   DONE
   FAILED
+}
+
+/// MENU-07: traducción de una carta, sección o plato a un idioma
+model Translation {
+  id         String            @id @default(cuid())
+  tenantId   String
+  /// "Menu" | "MenuSection" | "MenuItem"
+  entityType String
+  entityId   String
+  /// "en", "fr", "de", "it", "pt"
+  locale     String
+  /// { name, description, priceNote }
+  fields     Json
+  status     TranslationStatus @default(DRAFT_AI)
+  /// Hash del texto en español al traducir: si cambia, la traducción pasa a STALE
+  sourceHash String
+  createdAt  DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime          @updatedAt @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, entityType, entityId, locale])
+  @@index([tenantId, locale])
+}
+
+/// MENU-07: DRAFT_AI = la propone la IA y no se publica hasta revisarla; STALE = cambió el español
+enum TranslationStatus {
+  DRAFT_AI
+  REVIEWED
+  STALE
 }
 
 /// Ajustes de la carta del local. Sin fila = valores por defecto
