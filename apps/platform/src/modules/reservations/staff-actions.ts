@@ -25,9 +25,12 @@ import { isLocalTime } from "./domain/time";
 
 const DAY_PATH = "/panel/reservas";
 const CUSTOMERS_PATH = "/panel/clientes";
+/** RES-21: la sala sobre la foto enseña las mismas reservas. */
+const FLOOR_PATH = "/panel/sala";
 
 function refresh() {
   revalidatePath(DAY_PATH);
+  revalidatePath(FLOOR_PATH);
   revalidatePath(CUSTOMERS_PATH, "layout");
 }
 
