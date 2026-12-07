@@ -80,7 +80,7 @@ Lista de partida; se completa en cada PR que añada una.
 | `VERCEL_API_TOKEN`, `VERCEL_TEAM_ID` | Comprobar el dominio del proyecto de Vercel de cada web (WEB-08) | F1 |
 | `DEPLOY_HOOK_ENCRYPTION_KEY` | Cifrar los Deploy Hooks de las webs guardados en la base de datos (WEB-14) | F1 |
 | `CRON_SECRET` | Proteger `/api/cron/*` | F0 |
-| `N8N_WEBHOOK_URL` | Avisos y automatizaciones | F0 |
+| `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET` | Recordatorio por WhatsApp (RES-20): webhook de n8n que recibe los mensajes y secreto HMAC compartido para firmar en las dos direcciones (`anexos/n8n-whatsapp.md`). Solo en Production: sin ellos, en producción el WhatsApp no se ofrece; en local sale por la consola | F3 |
 | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` (el mismo valor); `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` para subir mapas de código | Errores | F0 |
 | `ANTHROPIC_API_KEY`, `AI_MODEL_FAST`, `AI_MODEL_STANDARD`, `AI_MODEL_ADVANCED`, `AI_GLOBAL_BUDGET_EUR` | Servicio de IA (`modulos/04-ia.md`) | F0 (con `mock`) |
 | Credenciales de Cloudflare R2 (cuenta, bucket, clave de acceso y secreto; dominio de las imágenes) | Subida de fotos | F2 |
