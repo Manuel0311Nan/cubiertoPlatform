@@ -201,7 +201,11 @@ model FloorZone {                          // "Sala", "Terraza", "Planta alta"
   name      String
   position  Int
   fixtures  Json                           // barra, cocina, paredes, puertas: [{ type, x, y, width, height, rotation, label }]
+  photoKey  String?                        // RES-21: foto de la zona en el almacén de imágenes (clave, no URL)
+  photoWidth  Int?                         // tamaño de la foto guardada, para encajarla en el lienzo
+  photoHeight Int?
   updatedAt DateTime @updatedAt
+  deletedAt DateTime?                      // RES-21: borrar una zona es lógico; sus mesas pasan a "Sin colocar"
   @@index([tenantId, venueId])
 }
 

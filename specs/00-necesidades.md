@@ -22,7 +22,7 @@ Una plataforma para bares y restaurantes de Alcalá de Henares y el Corredor del
 | API pública de datos del local y ficha de cada web en el superadmin | Webs de los locales y Manuel | WEB-13, WEB-14 | F1 | Por empezar |
 | Formulario de contacto de las webs de los locales | Comensales y local | `modulos/06-formulario-contacto.md` (FORM-01 a FORM-08) | F1 | Probado en la web comercial |
 | Carta digital con QR | Comensales | `modulos/02-carta-qr.md` (MENU-01 a MENU-10) | F2 | Diseñado (D2, M3–M4) |
-| Reservas, plano de sala, mesas juntas, enlace de WhatsApp, email de reseña y avisos por WhatsApp | Comensales y sala | `modulos/03-reservas.md` (RES-01 a RES-20) | F3 | Diseñado (D3–D4, D7–D10, M5–M9) |
+| Reservas, plano de sala, mesas juntas, enlace de WhatsApp, email de reseña y avisos por WhatsApp | Comensales y sala | `modulos/03-reservas.md` (RES-01 a RES-21) | F3 | Diseñado (D3–D4, D7–D10, M5–M9) |
 | Web comercial | Dueños de locales (venta) | Repo `zoenlab-web` | — | Hecha, con marca Cubierto |
 
 Las vistas citadas (M1…, D1…) están en `diseno/`.
@@ -108,6 +108,7 @@ Lista de partida; se completa en cada PR que añada una.
 | 15/11/2026 | Logo: marco abierto + tenedor + hoja azafrán; nombre en Bricolage Grotesque | `diseno/marca/` |
 | 16/11/2026 | WhatsApp en el MVP: solo el enlace "Reservar por WhatsApp" (RES-18) | `modulos/03-reservas.md` |
 | 4/12/2026 | Entran en el MVP, a partir de la comparativa con Qamarero y Kiwwix: crear la carta desde una foto o un PDF (MENU-11), email de reseña en Google (RES-19), confirmación y recordatorio por WhatsApp por la API de Meta y n8n (RES-20, sustituye a la decisión del 16/11 para los avisos), botón de reservar en la ficha de Google (paso del alta) y calculadora de precio en la web comercial. Además: por WhatsApp solo el recordatorio, 300 al mes incluidos; la importación de la carta no cuenta en el presupuesto de IA del local | `modulos/02-carta-qr.md`, `modulos/03-reservas.md` |
+| 7/12/2026 | La primera versión del plano de sala es el plano sobre una foto del local (RES-21): el dueño sube una foto por zona y coloca sus mesas encima; en Sala se ven libres, reservadas, por llegar u ocupadas por turno y hora. El editor completo (cuadrícula, barra, plantillas: RES-16) queda para después | `modulos/03-reservas.md` |
 | 16/11/2026 | Web comercial y plataforma en proyectos y despliegues separados, mismo monorepo cuando arranque F0 | `02-arquitectura.md` §1 y §8 |
 | 16/11/2026 | `PLATFORM_DOMAIN = cubierto.site`; panel en `app.cubierto.site` | `02-arquitectura.md` §4 |
 | 16/11/2026 | Un solo panel; desde la web del local, `/panel` redirige y hay enlace "Acceso del equipo" en el pie | PLT-11, `02-arquitectura.md` §5 |

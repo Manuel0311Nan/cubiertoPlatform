@@ -1,6 +1,6 @@
 # Progreso de la plataforma
 
-**Última actualización:** 7/12/2026 (F3: recordatorio por WhatsApp y enlace de reservas para Google)
+**Última actualización:** 7/12/2026 (ola 3: plano sobre una foto del local, RES-21; recordatorio por WhatsApp y enlace de reservas para Google)
 
 Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se han tomado por el camino. Se actualiza en cada PR que añada o cambie funcionalidad (CLAUDE.md §9).
 
@@ -216,6 +216,15 @@ RES-12 (sin overbooking) primero; después reservar desde la web y el widget, em
 - **Avisos al comensal:** confirmar una pendiente o una de la lista de espera, rechazarla o cancelar una confirmada devuelve qué aviso toca (`confirmed`, `rejected`, `cancelled`). Se guarda en el outbox dentro de la misma transacción (ver "Avisos de reservas", abajo).
 - Sin migración nueva ni dependencias nuevas. 25 tests nuevos (incluido aislamiento entre locales y 10 confirmaciones a la vez desde la lista de espera por el último hueco).
 
+#### Plano sobre una foto del local · RES-21 (7/12/2026, rama `feat/res-16-plano-foto`)
+- **Ajustes → Plano** (`/panel/ajustes/plano`, solo OWNER con reservas): zonas del local ("Sala", "Terraza"; hasta 10, nombre único), crear, renombrar y borrar (borrado lógico con `FloorZone.deletedAt`; sus mesas pasan a "Sin colocar", ninguna se borra).
+- **Foto de cada zona:** el navegador la reduce y pasa una HEIC a JPEG (`shrinkImage`); el servidor la gira, la deja en 2000 px de lado mayor y la guarda en WebP sin metadatos con el módulo común `modules/media` (R2 en producción, disco en `pnpm dev`, memoria en tests). En la base va la clave (`photoKey`) con su ancho y alto. Cambiarla no mueve las mesas y borra la anterior del almacén. Sin almacén (una preview sin claves de R2) el campo no sale y el plano va sobre cuadrícula.
+- **Colocar mesas:** editor en SVG con eventos de puntero, sin Konva ni dependencias nuevas. Tocar una mesa de "Sin colocar" y luego la foto (o "Ponerla en el centro"), arrastrar, flechas del teclado (10 o 50 unidades), forma, más pequeña / más grande, girar 15° y "Quitar del plano". Deshacer y rehacer (50 pasos, Ctrl+Z), aviso al salir con cambios y "Guardar plano" en una transacción que valida mesas del local y activas, giro en múltiplos de 15° y centros dentro del lienzo de la zona (1000 de lado mayor, en la proporción de la foto; 1000 × 625 sin foto).
+- **Sala** (`/panel/sala`, OWNER y STAFF): día, turno y hora (por defecto el turno en marcha y la hora actual redondeada a su hueco), pestaña por zona, foto atenuada y cada mesa con su estado por color y texto: ocupada, llega pronto (60 min), reservada más tarde en el turno o libre. Tocar una mesa abre su ficha con las reservas del turno y las acciones de la sala; "Sin mesa" asigna mesa a las reservas del turno que no la tienen; totales y lista de mesas debajo (lo que mejor se lee en el móvil). Funciona sin JavaScript (todo va en la dirección) y se refresca como la vista del día.
+- **Migración común de la ola 3** (`20261207000000_ola3`): `FloorZone.photoKey` y `deletedAt` (`photoUrl` queda sin uso hasta una migración que la quite), y para la carta `MenuItem.imageKey`, `MenuItem.keepName` y la tabla `Translation` con RLS.
+- 16 tests nuevos (estados por hora, turno por defecto, foto de 4000 × 3000 a 2000 × 1500 sin metadatos, guardado que no deja nada a medias, borrar zona y aislamiento entre locales).
+- Código: `modules/venue/{domain,application}/floor.ts`, `venue/floor-actions.ts`, `venue/ui/{floor-editor,zone-photo-form}.tsx`, `modules/reservations/{domain/floor-status,application/floor-view,ui/floor-plan}`, `app/(panel)/panel/(shell)/{sala,ajustes/plano}`.
+
 #### Avisos de reservas · RES-03 a RES-06, RES-19, PLT-08 (4/12/2026, rama `feat/res-03-avisos`)
 - **Al reservar (RES-03, RES-04):** el evento `reservation.created` sale justo después del commit (`after()`). Email al comensal ("Reserva confirmada" o "Hemos recibido tu solicitud") con fecha, hora, personas, código, política, dirección con mapa y enlace para cancelar; aviso al local solo de las reservas online (web y widget), al email del local o, si no tiene, a los OWNER, con los datos del comensal y el enlace al panel.
 - **Cambios desde la sala:** `changeReservationStatus` y `confirmFromWaitlist` guardan el aviso (`confirmed`, `rejected`, `cancelled`) con `enqueueReservationNotice` en la transacción del cambio, y las acciones lo envían con `after()`. Las reservas por teléfono o WhatsApp mandan la confirmación si tienen email; los walk-ins y la lista de espera, nada hasta confirmarse.
@@ -305,6 +314,9 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 | 5/12 | `incomplete` (SEPA rechazado en el alta) cuenta como `PAST_DUE` | Tabla de 05-pagos §5: periodo de gracia |
 | 5/12 | Aceptar condiciones en Checkout queda tras `STRIPE_REQUIRE_TERMS` | Stripe exige su URL en la cuenta y los textos están pendientes del abogado |
 | 5/12 | El portal se busca por metadatos (`cubierto_portal_v1`) en vez de `STRIPE_PORTAL_CONFIGURATION_ID` | Lo crea el seed: una variable menos y vale igual en prueba y en real |
+| 7/12 | Primera versión del plano: sobre una foto del local (RES-21), con editor en SVG y sin Konva | El dueño reconoce su sala a la primera y no hace falta dibujar barra ni paredes; mover, girar y cambiar el tamaño con botones no necesita Konva. El editor completo de RES-16 queda para después |
+| 7/12 | Borrar una zona del plano es un borrado lógico y deja sus mesas en "Sin colocar" | CLAUDE.md §11; una mesa no se borra nunca (QR impresos) |
+| 7/12 | "Reservada" como cuarto estado de la mesa en la sala: tiene una reserva más tarde en el turno | Con la vista por turno, el personal quiere saber qué mesas no puede dar a un walk-in aunque ahora estén libres |
 
 ## Decisiones pendientes que afectan a lo construido
 - Módulos activos sin pago en el alta (PLT-01): ahora es una opción ("Sin pago, cortesía") junto a las de pago.

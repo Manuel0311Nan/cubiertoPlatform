@@ -1,6 +1,6 @@
 # 03 · Reservas (`RESERVATIONS`)
 
-**Estado:** Borrador v0.6 (7/12/2026: RES-20 y el enlace de reservas para Google construidos; 4/12/2026: RES-19 y RES-20, avisos RES-03 a RES-06 y RES-19 construidos) · **Fase:** F3 · **Depende de:** `00-plataforma.md`
+**Estado:** Borrador v0.7 (7/12/2026: RES-21, plano sobre una foto del local; RES-20 y el enlace de reservas para Google construidos; 4/12/2026: RES-19 y RES-20, avisos RES-03 a RES-06 y RES-19 construidos) · **Fase:** F3 · **Depende de:** `00-plataforma.md`
 
 ## 1. Objetivo
 
@@ -10,7 +10,7 @@ Que un comensal reserve en menos de un minuto desde la web, Instagram o Google, 
 
 **Incluye:** turnos y capacidad por franja, página pública y widget incrustable, confirmación inmediata o manual, email de confirmación, recordatorio 24 h antes, cancelación por enlace, vista del día para sala, alta manual de reservas telefónicas y walk-ins, lista de espera simple, fichas básicas de cliente, días cerrados, botón "Reservar por WhatsApp" con enlace (RES-18), **email para pedir la reseña en Google al día siguiente (RES-19)** y **confirmación y recordatorio por WhatsApp (RES-20)**, los dos añadidos el 4/12/2026.
 
-**Incluye también:** plano de sala visual con el estado de cada mesa (RES-15), editor del plano (RES-16) y mesas juntas para grupos (RES-17).
+**Incluye también:** plano de sala visual con el estado de cada mesa (RES-15), editor del plano (RES-16), mesas juntas para grupos (RES-17) y, como primera versión del plano, **el plano sobre una foto del local (RES-21)**, añadido el 7/12/2026.
 
 **Fuera de alcance MVP:** asignación automática de mesas (la asignación, también de mesas juntas, es manual), tarjeta en garantía y cobro de no-shows, Reserve with Google (el botón de reservar de la ficha de Google con el enlace propio del local sí entra: RES-18), reservar dentro de WhatsApp (bot o formulario de WhatsApp), avisos por WhatsApp al local (RES-04 sigue por email), reservas de eventos o menús especiales con prepago, websockets, app móvil, encuestas post-visita propias (RES-19 solo lleva a Google).
 
@@ -276,9 +276,43 @@ Como OWNER quiero dibujar mi local una vez con mis mesas reales.
 - Elementos fijos sin reservas: barra, cocina, pared, puerta, columna y texto libre, para que el plano se reconozca.
 - Deshacer/rehacer al menos 20 pasos; "Guardar" valida y guarda todo el plano en una transacción; avisar si se sale con cambios sin guardar.
 - El plano se guarda en coordenadas lógicas (lienzo de 1000 × 1000 por zona), independientes de la pantalla.
-- **Plano sobre una foto del local (MVP, propuesto el 4/12/2026, pendiente de confirmar por Manuel):** cada zona puede llevar de fondo una foto del local hecha desde arriba o desde una esquina (`FloorZone.photoUrl`, con su ancho y alto en píxeles). La foto se encaja en el lienzo de 1000 × 1000 sin deformarse y las mesas se colocan encima, donde están de verdad. En la vista de servicio (RES-15) la foto sale atenuada y las mesas reservadas a la hora elegida se ven encima con su estado, así el personal reconoce la sala a la primera. Sin foto, el plano se dibuja como hasta ahora sobre la cuadrícula. La foto la sube el OWNER o Manuel en el alta (JPEG o PNG, hasta 5 MB, se guarda reducida a 2000 px de lado mayor y sin datos EXIF de ubicación); cambiarla no mueve las mesas.
+- **Plano sobre una foto del local:** ver RES-21 (confirmado para el MVP el 7/12/2026). Es la primera versión del plano que se construye; el lienzo con cuadrícula, elementos fijos y plantillas de este apartado llega después.
 - Plantillas de arranque: "Bar con barra y mesas altas", "Restaurante en sala", "Terraza" (opcional en MVP).
 - Solo OWNER; el STAFF ve el plano pero no lo edita.
+
+### RES-21 · Plano sobre una foto del local
+Añadida el 7/12/2026 (antes era una propuesta dentro de RES-16, confirmada en el MVP). Como OWNER quiero subir una foto de mi sala y poner mis mesas encima, donde están de verdad; como STAFF quiero ver en esa foto qué mesas están libres u ocupadas en cada turno, sin aprender a leer un dibujo.
+
+**Zonas y foto (Ajustes → Plano, `/panel/ajustes/plano`, solo OWNER):**
+- El local tiene una o varias zonas (`FloorZone`: "Sala", "Terraza"). La primera vez se ofrece crear "Sala". Una zona se puede renombrar y borrar; borrarla manda sus mesas a "Sin colocar" (no borra ninguna mesa).
+- Cada zona puede llevar una foto: JPEG, PNG o WebP, hasta 4 MB (el navegador la reduce antes de subirla y pasa a JPEG las fotos HEIC del iPhone). Se guarda reducida a 2000 px de lado mayor, en WebP sin metadatos (ni ubicación ni modelo del móvil) y girada según su orientación, en el almacén de imágenes (`FloorZone.photoKey`, `photoWidth`, `photoHeight`; nunca la URL). Cambiar la foto no mueve las mesas y borra la anterior del almacén; "Quitar foto" deja el plano sobre un fondo liso.
+- La foto se encaja en el lienzo lógico de 1000 × 1000 sin deformarse: el lado mayor mide 1000 y el lienzo de la zona toma la proporción de la foto. Sin foto, el lienzo es de 1000 × 625 con cuadrícula suave.
+
+**Colocar las mesas (mismo apartado):**
+- Las mesas activas (Ajustes → Mesas) sin zona salen en "Sin colocar". Se colocan tocando la mesa y después el sitio de la foto, o arrastrándola. Las ya colocadas se mueven arrastrándolas o, con la mesa elegida, con las flechas del teclado (10 unidades; 50 con Mayúsculas).
+- Con una mesa elegida: forma (redonda, cuadrada, rectangular), tamaño (más pequeña / más grande, de 30 a 300 unidades por lado), girar 15° y "Quitar del plano" (vuelve a "Sin colocar"). Cada mesa muestra su nombre y sus plazas.
+- Deshacer y rehacer (al menos 20 pasos, también con Ctrl+Z / Ctrl+Mayús+Z). Nada se guarda hasta "Guardar plano", que guarda todas las mesas de la zona en una transacción y valida en el servidor: mesas del local y activas, coordenadas dentro del lienzo, giro en múltiplos de 15°. Avisa si se sale con cambios sin guardar.
+- Sin JavaScript, la página explica que colocar mesas lo necesita; la lista de mesas por zona y la subida de la foto funcionan igual. Si las fotos están desactivadas en el entorno (una preview sin almacén), el campo de foto no sale y el plano se dibuja sobre fondo liso.
+- Accesible: cada mesa es un botón con nombre ("Mesa 5, 4 plazas. Usa las flechas para moverla") y los movimientos se anuncian en una región `aria-live` sin coordenadas.
+
+**Ver la ocupación (Sala, `/panel/sala`, OWNER y STAFF con el módulo):**
+- Día (hoy por defecto), turno (el que está en marcha o el siguiente del día) y hora dentro del turno (ahora si cae en él; si no, la primera hora del turno). Una pestaña por zona.
+- La foto sale atenuada y cada mesa colocada se pinta encima con su estado a esa hora, con las reservas que la tienen asignada (`ReservationTable`):
+  - **Ocupada:** una reserva `SEATED`, o `CONFIRMED`/`PENDING` cuyo intervalo `[startsAt, startsAt + durationMinutes)` contiene la hora (como RES-15).
+  - **Llega pronto:** la próxima reserva `PENDING`/`CONFIRMED` empieza en los próximos 60 minutos.
+  - **Reservada en el turno:** tiene una reserva más tarde en ese turno (se ve la hora).
+  - **Libre:** ninguna de las anteriores.
+  El estado se ve por color **y** por texto (hora o "Libre"), no solo por color.
+- Tocar una mesa abre su ficha debajo del plano: reservas de esa mesa en el turno (hora, nombre, personas, notas internas) con las acciones de RES-08 (Sentar, Completar, No presentado…).
+- "Sin mesa": las reservas del turno sin mesa asignada, con un selector para asignarles una (como en RES-08; mesas juntas, RES-17, después).
+- Totales del turno a esa hora: mesas en uso, personas sentadas y reservas que llegan en la próxima hora.
+- Se refresca como RES-08 (cada 20 s y al volver a la pestaña). Funciona sin JavaScript: día, turno, hora y mesa van en la dirección (`?dia=&turno=&hora=&mesa=`).
+- Debajo del plano, la misma información como lista de mesas (alternativa accesible y lo que mejor se lee en un móvil estrecho, M15). Las mesas sin colocar solo salen en la lista.
+- Sin zonas o sin mesas colocadas, la página lo explica y enlaza a Ajustes → Plano (al OWNER).
+
+**Fuera de RES-21 (siguen en RES-15/16/17):** arrastrar una reserva a una mesa, mesas juntas, elementos fijos (barra, cocina), plantillas y cuadrícula con imán.
+
+**Decisión técnica (7/12/2026):** el editor de RES-21 es SVG con React y eventos de puntero, sin Konva: mover, girar en pasos de 15° y cambiar el tamaño con botones no necesita su `Transformer`, y así no entra ninguna dependencia. Konva se reconsidera con el editor completo de RES-16. El almacén de imágenes es el módulo común `modules/media` (Cloudflare R2, el mismo que las fotos de los platos, MENU-03).
 
 ### RES-17 · Mesas juntas
 Como STAFF quiero juntar mesas para un grupo y que queden reservadas juntas.
@@ -345,6 +379,7 @@ Añadida el 4/12/2026 (antes era fase 2). Como comensal quiero el recordatorio d
 - RES-15: con una reserva `CONFIRMED` de 14:00 a 16:00 en la mesa 7, a las 13:30 sale "llega pronto", a las 15:00 "ocupada" y a las 16:00 "libre"; el STAFF del tenant B no ve el plano ni las mesas del tenant A.
 - RES-17: una reserva de 8 personas en las mesas 9 y 10 (4 plazas cada una) pone ambas en "ocupada" a su hora; liberar la 10 libera también la 9; otra reserva que se solapa en la 9 pide confirmación; los totales cuentan 8 personas, no 16.
 - RES-16: guardar un plano con dos mesas en la misma etiqueta falla sin guardar nada; una mesa borrada del plano sigue existiendo en "Sin colocar".
+- RES-21: una foto de 4000 × 3000 se guarda a 2000 × 1500 sin metadatos y el lienzo de la zona mide 1000 × 750; guardar una mesa de otro local, inactiva, fuera del lienzo o girada 10° falla sin guardar nada; borrar una zona deja sus mesas en "Sin colocar"; con una reserva `CONFIRMED` de 21:00 (120 min) en la mesa 4, a las 20:30 sale "llega pronto", a las 21:30 "ocupada", a las 19:30 "reservada" (con su hora) y a las 23:00 "libre"; el STAFF del tenant B no ve las zonas, la foto ni las mesas del tenant A.
 
 - RES-01: un turno de 13:00 a 15:30 con huecos de 15 min ofrece 11 horas; un `ClosedDate` lo elimina; el domingo 25 de octubre de 2026 (cambio de hora) calcula bien los huecos.
 - RES-02/12: concurrencia (ver RES-12); hueco lleno entre consulta y reserva → `SLOT_FULL` con alternativas.
