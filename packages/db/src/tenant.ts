@@ -14,6 +14,8 @@ export const TENANT_SCOPED_MODELS = [
   "Subscription",
   "BillingInvoice",
   "BillingCheckout",
+  "PendingModuleChange",
+  "Website",
   "Membership",
   "Invitation",
   "Venue",

@@ -23,6 +23,13 @@ enum DomainStatus {
   ERROR
 }
 
+/// WEB-16: con `LIVE` y dominio, `<slug>.<PLATFORM_DOMAIN>` redirige a la web del local
+enum WebsiteStatus {
+  IN_PROGRESS
+  LIVE
+  PAUSED
+}
+
 enum ModuleKey {
   SITE
   MENU
@@ -142,37 +149,39 @@ model Tenant {
   updatedAt        DateTime     @updatedAt @db.Timestamptz(3)
   deletedAt        DateTime?    @db.Timestamptz(3)
 
-  domains             Domain[]
-  modules             TenantModule[]
-  subscription        Subscription?
-  billingInvoices     BillingInvoice[]
-  billingCheckouts    BillingCheckout[]
-  memberships         Membership[]
-  invitations         Invitation[]
-  venues              Venue[]
-  tables              Table[]
-  floorZones          FloorZone[]
-  outboxEvents        OutboxEvent[]
-  auditLogs           AuditLog[]
-  closedDates         ClosedDate[]
+  domains              Domain[]
+  modules              TenantModule[]
+  subscription         Subscription?
+  billingInvoices      BillingInvoice[]
+  billingCheckouts     BillingCheckout[]
+  memberships          Membership[]
+  invitations          Invitation[]
+  venues               Venue[]
+  tables               Table[]
+  floorZones           FloorZone[]
+  outboxEvents         OutboxEvent[]
+  auditLogs            AuditLog[]
+  closedDates          ClosedDate[]
   /// Sesiones con este local como activo (PLT-02)
-  menuImports         MenuImport[]
-  translations        Translation[]
-  activeSessions      Session[]
-  aiSettings          AiSettings?
-  aiUsage             AiUsage[]
-  aiJobs              AiJob[]
-  menus               Menu[]
-  menuSections        MenuSection[]
-  menuItems           MenuItem[]
-  menuSettings        MenuSettings?
-  reservationSettings ReservationSettings?
-  shifts              Shift[]
-  customers           Customer[]
-  reservations        Reservation[]
-  reservationTables   ReservationTable[]
-  reservationEvents   ReservationEvent[]
-  rateLimitHits       RateLimitHit[]
+  menuImports          MenuImport[]
+  translations         Translation[]
+  activeSessions       Session[]
+  aiSettings           AiSettings?
+  aiUsage              AiUsage[]
+  aiJobs               AiJob[]
+  menus                Menu[]
+  menuSections         MenuSection[]
+  menuItems            MenuItem[]
+  menuSettings         MenuSettings?
+  reservationSettings  ReservationSettings?
+  shifts               Shift[]
+  customers            Customer[]
+  reservations         Reservation[]
+  reservationTables    ReservationTable[]
+  reservationEvents    ReservationEvent[]
+  rateLimitHits        RateLimitHit[]
+  website              Website?
+  pendingModuleChanges PendingModuleChange[]
 }
 
 model User {
@@ -269,6 +278,41 @@ model Domain {
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId])
+}
+
+/// BILL-06: baja de un módulo programada para el final del periodo pagado.
+model PendingModuleChange {
+  id              String    @id @default(cuid())
+  tenantId        String
+  module          ModuleKey
+  /// "remove": quitar el módulo al final del periodo pagado
+  action          String
+  effectiveAt     DateTime  @db.Timestamptz(3)
+  /// Cuándo se quitó en Stripe (puede ser hasta 48 h antes de effectiveAt)
+  appliedAt       DateTime? @db.Timestamptz(3)
+  /// El OWNER deshizo la baja
+  canceledAt      DateTime? @db.Timestamptz(3)
+  createdByUserId String?
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, effectiveAt])
+  @@index([effectiveAt, appliedAt])
+}
+
+/// 01-webs §5: ficha de la web Astro del local (la web vive en su propio repositorio y proyecto
+/// de Vercel). De momento solo lo que usa WEB-16; WEB-14 y WEB-17 añadirán el resto de campos.
+model Website {
+  tenantId      String        @id
+  /// "casabrezo.es", en minúsculas y sin protocolo; null mientras use la URL de Vercel (WEB-08)
+  primaryDomain String?       @unique
+  status        WebsiteStatus @default(IN_PROGRESS)
+  liveAt        DateTime?     @db.Timestamptz(3)
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
 }
 
 model TenantModule {
