@@ -29,11 +29,13 @@ interface Props {
   waitlist?: { times: string[] };
   /** RES-19: el local pide la reseña al día siguiente; se avisa y se ofrece la casilla para no recibirlo. */
   reviewRequest: boolean;
+  /** RES-20: el local ofrece el recordatorio por WhatsApp y le queda cupo este mes: casilla sin marcar. */
+  whatsappReminder: boolean;
 }
 
 /** RES-02 · paso 2 de 2 (M6): datos del comensal. Funciona también sin JavaScript. Con `waitlist`, apuntarse a la lista de espera (RES-10). */
-export function BookingForm({ action, venueName, date, time, partySize, embed, summary, changeHref, alternativesHref, policyText, calendarPath, waitlist, reviewRequest }: Props) {
-  const [state, formAction] = useActionState<BookingFormState, FormData>(action, { status: "idle", values: { name: "", phone: "", email: "", comment: "", marketing: false, reviewOptOut: false } });
+export function BookingForm({ action, venueName, date, time, partySize, embed, summary, changeHref, alternativesHref, policyText, calendarPath, waitlist, reviewRequest, whatsappReminder }: Props) {
+  const [state, formAction] = useActionState<BookingFormState, FormData>(action, { status: "idle", values: { name: "", phone: "", email: "", comment: "", marketing: false, reviewOptOut: false, whatsappOptIn: false } });
   const formRef = useRef<HTMLFormElement>(null);
   const announcerRef = useRef<HTMLDivElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -77,6 +79,7 @@ export function BookingForm({ action, venueName, date, time, partySize, embed, s
           <dd className="font-[650] tracking-[0.12em]">{r.code}</dd>
         </dl>
         <p>{t.emailSent(r.email)}</p>
+        {state.values.whatsappOptIn && whatsappReminder ? <p>{t.whatsappReminderDone}</p> : null}
         {policyText ? <p className="text-[var(--carta-mute)]">{policyText}</p> : null}
         <div className="flex flex-wrap gap-3">
           <a href={ics} download={`reserva-${r.code}.ics`} className="btn">
@@ -244,6 +247,17 @@ export function BookingForm({ action, venueName, date, time, partySize, embed, s
           <input type="checkbox" name="marketing" defaultChecked={v.marketing} />
           <span>{t.marketing(venueName)}</span>
         </label>
+        {whatsappReminder ? (
+          <>
+            <label className="check">
+              <input type="checkbox" name="whatsappOptIn" defaultChecked={v.whatsappOptIn} aria-describedby="book-whatsapp-hint" />
+              <span>{t.whatsappReminder}</span>
+            </label>
+            <p id="book-whatsapp-hint" className="-mt-1.5 mb-1 pl-8 text-[0.8125rem] leading-snug text-[var(--carta-mute)]">
+              {t.whatsappReminderHint}
+            </p>
+          </>
+        ) : null}
         {reviewRequest ? (
           <>
             <p id="book-review-notice" className="mt-3 text-[0.8125rem] leading-snug text-[var(--carta-mute)]">

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { es } from "@/i18n/es";
 import { removeShiftAction, removeShiftClosureAction, setShiftActiveAction, type RulesFormValues } from "@/modules/reservations/actions";
 import { getAvailability } from "@/modules/reservations/application/availability";
-import { getReservationConfig } from "@/modules/reservations/application/config";
+import { getReservationConfig, publicReservationsUrl } from "@/modules/reservations/application/config";
+import { getWhatsAppOffer } from "@/modules/reservations/application/whatsapp";
 import { listShiftClosures } from "@/modules/reservations/application/settings";
 import { MAX_PARTY_SIZE } from "@/modules/reservations/domain/settings";
 import { isLocalDate, localToday } from "@/modules/reservations/domain/time";
@@ -11,6 +12,7 @@ import { RulesForm } from "@/modules/reservations/ui/rules-form";
 import { ShiftClosureForm } from "@/modules/reservations/ui/shift-closure-form";
 import { ShiftForm } from "@/modules/reservations/ui/shift-form";
 import { getTenantSlug } from "@/modules/tenancy/application/panel-data";
+import { CopyButton } from "@/ui/forms/copy-button";
 import { requireOwner } from "@/modules/tenancy/panel";
 
 const t = es.reservationSettings;
@@ -39,7 +41,10 @@ function Card({ id, title, intro, children }: { id: string; title: string; intro
 
 const hours = (minutes: number) => String(minutes / 60).replace(".", ",");
 
-/** RES-11 · Ajustes → Reservas (D17): turnos, reglas, avisos (RES-05, RES-19), cierres de un turno y vista previa. */
+/**
+ * RES-11 · Ajustes → Reservas (D17): enlace de reservas para Google y WhatsApp (RES-18), turnos,
+ * reglas, avisos (RES-05, RES-19, RES-20), cierres de un turno y vista previa.
+ */
 export default async function ReservationSettingsPage({ searchParams }: { searchParams: Promise<Search> }) {
   const panel = await requireOwner();
   if (!panel.modules.includes("RESERVATIONS")) {
@@ -48,6 +53,9 @@ export default async function ReservationSettingsPage({ searchParams }: { search
   const tenantId = panel.membership.tenantId;
   const [config, closures, slug, query] = await Promise.all([getReservationConfig(tenantId), listShiftClosures(tenantId), getTenantSlug(tenantId), searchParams]);
   const today = localToday(config.venue.timezone, new Date());
+  const whatsapp = await getWhatsAppOffer(tenantId, config);
+  const bookingUrl = slug ? publicReservationsUrl(slug) : null;
+  const link = t.bookingLink;
 
   const previewDate = query.dia && isLocalDate(query.dia) ? query.dia : null;
   const previewPeople = Math.min(Math.max(Number(query.personas) || 2, 1), MAX_PARTY_SIZE);
@@ -70,13 +78,49 @@ export default async function ReservationSettingsPage({ searchParams }: { search
 
   return (
     <div className="flex max-w-[52rem] flex-col gap-10">
-      {slug ? (
-        <p className="-mb-6">
-          <a href={`/r/${slug}`} target="_blank" rel="noopener" className="link">
-            {t.publicLink}
-            <span className="sr-only"> {es.menu.editor.opensInNewTab}</span>
-          </a>
-        </p>
+      {bookingUrl ? (
+        <Card id="booking-link-title" title={link.title} intro={link.intro}>
+          <div className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-4">
+            <label htmlFor="booking-link" className="text-sm font-[650]">
+              {link.label}
+            </label>
+            <input id="booking-link" type="url" readOnly value={bookingUrl} className="input font-mono text-[0.9375rem]" />
+            <div className="flex flex-wrap items-center gap-4">
+              <CopyButton text={bookingUrl} label={link.copy} copiedLabel={link.copied} failedLabel={link.copyFailed} className="btn btn-primary" />
+              <a href={`/r/${slug}`} target="_blank" rel="noopener" className="link">
+                {link.open}
+                <span className="sr-only"> {es.menu.editor.opensInNewTab}</span>
+              </a>
+            </div>
+          </div>
+          <details className="rounded-2xl border border-line bg-white p-4">
+            <summary className="cursor-pointer font-[650]">{link.googleTitle}</summary>
+            <div className="mt-3 flex flex-col gap-3">
+              <p className="max-w-[62ch] text-mute">{link.googleIntro}</p>
+              <ol className="flex max-w-[62ch] list-decimal flex-col gap-2 pl-6">
+                {link.googleSteps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+              <p className="max-w-[62ch] text-sm text-mute">{link.googleNote}</p>
+            </div>
+          </details>
+          <details className="rounded-2xl border border-line bg-white p-4">
+            <summary className="cursor-pointer font-[650]">{link.whatsappTitle}</summary>
+            <div className="mt-3 flex flex-col gap-3">
+              <p className="max-w-[62ch] text-mute">{link.whatsappIntro}</p>
+              <p className="max-w-[62ch] rounded-xl bg-paper p-3">{link.whatsappText(config.venue.name, bookingUrl)}</p>
+              <div>
+                <CopyButton
+                  text={link.whatsappText(config.venue.name, bookingUrl)}
+                  label={link.whatsappCopy}
+                  copiedLabel={link.whatsappCopied}
+                  failedLabel={link.copyFailed}
+                />
+              </div>
+            </div>
+          </details>
+        </Card>
       ) : null}
 
       <Card id="shifts-title" title={t.shifts.title} intro={t.shifts.intro}>
@@ -135,6 +179,7 @@ export default async function ReservationSettingsPage({ searchParams }: { search
           reminderEnabled={config.notices.reminderEnabled}
           reviewRequestEnabled={config.notices.reviewRequestEnabled}
           hasReviewUrl={Boolean(config.venue.googleReviewUrl)}
+          whatsapp={{ enabled: config.notices.whatsappEnabled, channelReady: whatsapp.channelReady, used: whatsapp.used, quota: whatsapp.quota }}
         />
       </Card>
 

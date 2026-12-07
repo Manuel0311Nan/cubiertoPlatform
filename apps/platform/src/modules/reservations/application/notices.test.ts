@@ -241,8 +241,8 @@ describe("RES-05 · recordatorio del cron diario", () => {
   test("RES-05: una reserva no recibe dos recordatorios aunque el cron se ejecute dos veces", async () => {
     const { tenantId } = await tenant();
     const result = await book(tenantId);
-    expect(await runReservationDailyTasksForTenant(tenantId, cronNow)).toEqual({ reminders: 1, reviewRequests: 0 });
-    expect(await runReservationDailyTasksForTenant(tenantId, cronNow)).toEqual({ reminders: 0, reviewRequests: 0 });
+    expect(await runReservationDailyTasksForTenant(tenantId, cronNow)).toEqual({ reminders: 1, whatsappReminders: 0, reviewRequests: 0 });
+    expect(await runReservationDailyTasksForTenant(tenantId, cronNow)).toEqual({ reminders: 0, whatsappReminders: 0, reviewRequests: 0 });
     const events = await getTenantDb(tenantId).outboxEvent.findMany({ where: { type: RESERVATION_EVENTS.reminder } });
     expect(events.map((e) => e.id)).toEqual([reminderEventId(result.reservation.id)]);
 
@@ -259,12 +259,12 @@ describe("RES-05 · recordatorio del cron diario", () => {
     await getTenantDb(tenantId).reservation.update({ where: { id: late.reservation.id }, data: { createdAt: new Date("2026-12-17T13:00:00Z") } });
     const pending = await book(tenantId, { time: "20:00" });
     await getTenantDb(tenantId).reservation.update({ where: { id: pending.reservation.id }, data: { status: "PENDING" } });
-    expect(await runReservationDailyTasksForTenant(tenantId, cronNow)).toEqual({ reminders: 0, reviewRequests: 0 });
+    expect(await runReservationDailyTasksForTenant(tenantId, cronNow)).toEqual({ reminders: 0, whatsappReminders: 0, reviewRequests: 0 });
 
     const other = await tenant();
     await book(other.tenantId);
-    expect((await saveNoticeSettings(other.tenantId, { reminderEnabled: false, reviewRequestEnabled: false })).ok).toBe(true);
-    expect(await runReservationDailyTasksForTenant(other.tenantId, cronNow)).toEqual({ reminders: 0, reviewRequests: 0 });
+    expect((await saveNoticeSettings(other.tenantId, { reminderEnabled: false, reviewRequestEnabled: false, whatsappEnabled: false })).ok).toBe(true);
+    expect(await runReservationDailyTasksForTenant(other.tenantId, cronNow)).toEqual({ reminders: 0, whatsappReminders: 0, reviewRequests: 0 });
   });
 
   test("RES-05: si la reserva se cancela entre medias, el recordatorio queda FAILED sin enviarse", async () => {
@@ -300,16 +300,16 @@ describe("RES-19 · email de reseña", () => {
 
   test("RES-19: sin googleReviewUrl no se puede activar", async () => {
     const { tenantId } = await tenant();
-    expect(await saveNoticeSettings(tenantId, { reminderEnabled: true, reviewRequestEnabled: true })).toEqual({ ok: false, code: "NO_REVIEW_URL" });
+    expect(await saveNoticeSettings(tenantId, { reminderEnabled: true, reviewRequestEnabled: true, whatsappEnabled: false })).toEqual({ ok: false, code: "NO_REVIEW_URL" });
   });
 
   test("RES-19: a quien vino, una vez; nunca a NO_SHOW; nunca dos veces aunque el cron repita", async () => {
     const { tenantId } = await tenant({ googleReviewUrl: REVIEW_URL });
-    expect(await saveNoticeSettings(tenantId, { reminderEnabled: true, reviewRequestEnabled: true })).toEqual({ ok: true });
+    expect(await saveNoticeSettings(tenantId, { reminderEnabled: true, reviewRequestEnabled: true, whatsappEnabled: false })).toEqual({ ok: true });
     const came = await visited(tenantId, "COMPLETED", { time: "13:00" });
     await visited(tenantId, "NO_SHOW", { time: "14:00" });
-    expect(await runReservationDailyTasksForTenant(tenantId, dayAfter)).toEqual({ reminders: 0, reviewRequests: 1 });
-    expect(await runReservationDailyTasksForTenant(tenantId, dayAfter)).toEqual({ reminders: 0, reviewRequests: 0 });
+    expect(await runReservationDailyTasksForTenant(tenantId, dayAfter)).toEqual({ reminders: 0, whatsappReminders: 0, reviewRequests: 1 });
+    expect(await runReservationDailyTasksForTenant(tenantId, dayAfter)).toEqual({ reminders: 0, whatsappReminders: 0, reviewRequests: 0 });
 
     const saved = await getTenantDb(tenantId).reservation.findUniqueOrThrow({ where: { id: came.reservation.id }, include: { customer: true } });
     expect(saved.reviewRequestedAt).toEqual(dayAfter);
@@ -327,11 +327,11 @@ describe("RES-19 · email de reseña", () => {
 
   test("RES-19: un cliente con email de reseña hace 30 días no recibe otro; con reviewEmailOptOutAt no se envía", async () => {
     const { tenantId } = await tenant({ googleReviewUrl: REVIEW_URL });
-    await saveNoticeSettings(tenantId, { reminderEnabled: true, reviewRequestEnabled: true });
+    await saveNoticeSettings(tenantId, { reminderEnabled: true, reviewRequestEnabled: true, whatsappEnabled: false });
     const recent = await visited(tenantId, "SEATED", { time: "13:00" });
     await getTenantDb(tenantId).customer.updateMany({ where: { reservations: { some: { id: recent.reservation.id } } }, data: { lastReviewRequestAt: new Date(dayAfter.getTime() - 30 * 86_400_000) } });
     await visited(tenantId, "COMPLETED", { time: "14:00", reviewOptOut: true });
-    expect(await runReservationDailyTasksForTenant(tenantId, dayAfter)).toEqual({ reminders: 0, reviewRequests: 0 });
+    expect(await runReservationDailyTasksForTenant(tenantId, dayAfter)).toEqual({ reminders: 0, whatsappReminders: 0, reviewRequests: 0 });
   });
 
   test("RES-19: la casilla del formulario y el enlace de baja guardan reviewEmailOptOutAt; el enlace de otro local no vale", async () => {

@@ -1,5 +1,6 @@
 import { getTenantDb } from "@cubierto/db";
 import { verifyReviewOptOut } from "../domain/notices";
+import { whatsAppChannelReady } from "@/modules/notifications/application/whatsapp";
 import { getReservationConfig } from "./config";
 import { reservationLinkSecret } from "./notices";
 
@@ -27,14 +28,20 @@ export function isValidReviewOptOutToken(tenantId: string, token: string): boole
 export interface NoticeSettingsInput {
   reminderEnabled: boolean;
   reviewRequestEnabled: boolean;
+  /** RES-20: recordatorio también por WhatsApp. */
+  whatsappEnabled: boolean;
 }
 
-export type SaveNoticeSettingsResult = { ok: true } | { ok: false; code: "NO_REVIEW_URL" };
+export type SaveNoticeSettingsResult = { ok: true } | { ok: false; code: "NO_REVIEW_URL" | "WHATSAPP_UNAVAILABLE" };
 
-/** RES-05 y RES-19: interruptores de Ajustes → Reservas. Sin enlace de Google no se activa la reseña. */
+/**
+ * RES-05, RES-19 y RES-20: interruptores de Ajustes → Reservas. Sin enlace de Google no se activa la
+ * reseña; sin el número de avisos de Cubierto (n8n) no se activa WhatsApp.
+ */
 export async function saveNoticeSettings(tenantId: string, input: NoticeSettingsInput): Promise<SaveNoticeSettingsResult> {
   const { venue } = await getReservationConfig(tenantId);
   if (input.reviewRequestEnabled && !venue.googleReviewUrl) return { ok: false, code: "NO_REVIEW_URL" };
+  if (input.whatsappEnabled && !whatsAppChannelReady()) return { ok: false, code: "WHATSAPP_UNAVAILABLE" };
   await getTenantDb(tenantId).reservationSettings.upsert({
     where: { tenantId },
     create: { tenantId, venueId: venue.id, ...input },

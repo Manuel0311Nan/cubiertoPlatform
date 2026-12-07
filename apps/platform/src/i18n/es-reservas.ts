@@ -54,6 +54,10 @@ export const publicReservations = {
   reviewNotice:
     "Usaremos tu email para enviarte la confirmación y el recordatorio de tu reserva. Al día siguiente de tu visita te enviaremos también un único email para que, si quieres, dejes tu opinión en Google. Puedes darte de baja en ese email o marcar aquí:",
   reviewOptOut: "No quiero recibir el email para dejar mi opinión",
+  /** RES-20: casilla sin marcar; Meta exige que el comensal lo pida. */
+  whatsappReminder: "Recordármelo también por WhatsApp",
+  whatsappReminderHint: "Un solo mensaje el día antes, al teléfono que has puesto, desde el número de avisos de Cubierto. El email te llega igual.",
+  whatsappReminderDone: "El día antes te lo recordaremos también por WhatsApp.",
   honeypot: "No rellenes este campo",
   submit: "Confirmar reserva",
   submitting: "Guardando tu reserva…",
@@ -95,7 +99,6 @@ export const reservationSettings = {
   metaTitle: "Reservas · Ajustes · Cubierto",
   tab: "Reservas",
   upsell: "Las reservas no están activas en tu local. Para activarlas, escríbenos a hola@cubierto.site.",
-  publicLink: "Tu página de reservas",
   shifts: {
     title: "Turnos",
     intro:
@@ -172,9 +175,33 @@ export const reservationSettings = {
     save: "Guardar reglas",
     saved: "Reglas guardadas.",
   },
+  /** RES-18: enlace de reservas para la ficha de Google, Instagram y la respuesta automática de WhatsApp. */
+  bookingLink: {
+    title: "Tu enlace de reservas",
+    intro: "Ponlo donde te buscan: tu ficha de Google, la bio de Instagram y la respuesta automática de WhatsApp. Las reservas entran aquí, con las mismas reglas.",
+    label: "Enlace de reservas",
+    copy: "Copiar enlace",
+    copied: "Enlace copiado",
+    copyFailed: "No se ha podido copiar. Selecciona el enlace y cópialo a mano.",
+    open: "Ver la página de reservas",
+    googleTitle: "Botón de reservar en tu ficha de Google",
+    googleIntro: "Con el enlace en tu Perfil de Empresa, Google enseña un botón de reservar en la búsqueda y en Maps que lleva a esta página.",
+    googleSteps: [
+      "Entra en business.google.com con la cuenta que gestiona la ficha de tu local, o busca el nombre de tu local en Google con esa cuenta abierta.",
+      "En la búsqueda, pulsa Reservas. En Google Maps, pulsa Editar perfil y después Reservas.",
+      "Pulsa Añadir enlace, pega tu enlace de reservas y guarda.",
+      "Si ya sale el enlace de otra empresa de reservas, elige el tuyo en Establecer enlace preferido.",
+    ],
+    googleNote: "Google revisa los cambios: el botón puede tardar unos días en salir. Si no lo ves en tu ficha, escríbenos y lo ponemos contigo.",
+    whatsappTitle: "Respuesta automática de WhatsApp Business",
+    whatsappIntro: "En WhatsApp Business: Herramientas para la empresa, Mensaje de bienvenida (o de ausencia). Pega este texto y guarda.",
+    whatsappText: (venue: string, url: string) => `Gracias por escribir a ${venue}. Puedes reservar en un minuto aquí: ${url}. Si lo prefieres, dinos día, hora y cuántos sois.`,
+    whatsappCopy: "Copiar mensaje",
+    whatsappCopied: "Mensaje copiado",
+  },
   notices: {
     title: "Avisos",
-    intro: "Los emails que salen solos. La confirmación y el aviso de cada reserva online siempre se envían.",
+    intro: "Los avisos que salen solos. La confirmación y el aviso de cada reserva online siempre se envían por email.",
     reminder: "Recordatorio el día antes",
     reminderHint: "Por la mañana, a quien reservó con más de 24 horas de antelación. Lleva el enlace para cancelar.",
     review: "Pedir la reseña en Google al día siguiente",
@@ -185,6 +212,14 @@ export const reservationSettings = {
     save: "Guardar avisos",
     saved: "Avisos guardados.",
     noReviewUrl: "Falta el enlace de reseñas de Google en El local.",
+    /** RES-20 */
+    whatsapp: "Ofrecer el recordatorio también por WhatsApp",
+    whatsappHint:
+      "Al reservar online, el comensal ve una casilla sin marcar para pedirlo. Le llega el día antes desde el número de avisos de Cubierto, con el enlace para cancelar. El email sale igual.",
+    whatsappQuota: (used: number, quota: number) => `Este mes: ${used} de ${quota} recordatorios por WhatsApp incluidos. Al llegar al límite, la casilla deja de salir hasta el mes que viene y el email sigue.`,
+    whatsappNeedsReminder: "Funciona junto al recordatorio del día antes: si lo desactivas, tampoco sale por WhatsApp.",
+    whatsappUnavailable: "Aún no disponible: falta activar el número de avisos de Cubierto. Te avisamos cuando esté listo.",
+    whatsappUnavailableError: "El recordatorio por WhatsApp aún no está disponible.",
   },
   closures: {
     title: "Cerrar un turno",

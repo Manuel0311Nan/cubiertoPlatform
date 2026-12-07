@@ -4,7 +4,7 @@ import { CAPACITY_STATUSES, computeAvailability, findSlot, nearestAvailable, typ
 import { MAX_ACTIVE_PER_PHONE_PER_DAY } from "../domain/booking";
 import { generateReservationCode, hashCancelToken } from "../domain/codes";
 import { deriveCancelToken, RESERVATION_EVENTS } from "../domain/notices";
-import { readReservationConfig } from "./config";
+import { readReservationConfig, whatsAppOptInAllowed } from "./config";
 import { dayBounds, readDay } from "./day";
 import { reservationLinkSecret } from "./notices";
 
@@ -30,6 +30,8 @@ export interface NewReservation {
   marketingConsent: boolean;
   /** RES-19: marcó "No quiero recibir el email para dejar mi opinión". */
   reviewOptOut?: boolean;
+  /** RES-20: marcó "Recordármelo también por WhatsApp". Solo cuenta si el local lo ofrece. */
+  whatsappOptIn?: boolean;
   source: ReservationSource;
   /** Notas internas del personal (RES-09). */
   staffNotes?: string | null;
@@ -168,6 +170,7 @@ export async function createReservation(
           shiftId: slot.shiftId,
           cancelTokenHash: hashCancelToken(cancelToken),
           confirmedAt: status === "CONFIRMED" ? now : null,
+          whatsappOptInAt: input.whatsappOptIn && whatsAppOptInAllowed(config) ? now : null,
         },
         select: { id: true, code: true, status: true, startsAt: true, durationMinutes: true, partySize: true },
       });

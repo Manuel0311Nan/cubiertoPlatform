@@ -152,6 +152,7 @@ export interface BookingFormValues {
   comment: string;
   marketing: boolean;
   reviewOptOut: boolean;
+  whatsappOptIn: boolean;
 }
 
 export interface BookingDone {
@@ -182,7 +183,7 @@ async function clientIp(): Promise<string | null> {
 
 export async function bookAction(slug: string, _previous: BookingFormState, formData: FormData): Promise<BookingFormState> {
   const raw = bookingInputFromForm(formData);
-  const values: BookingFormValues = { name: raw.name, phone: raw.phone, email: raw.email, comment: raw.comment, marketing: raw.marketing === "on", reviewOptOut: raw.reviewOptOut === "on" };
+  const values: BookingFormValues = { name: raw.name, phone: raw.phone, email: raw.email, comment: raw.comment, marketing: raw.marketing === "on", reviewOptOut: raw.reviewOptOut === "on", whatsappOptIn: raw.whatsappOptIn === "on" };
 
   const tenant = await resolvePublicReservationsTenant(slug);
   if (!tenant) return { status: "error", values, code: "UNKNOWN" };
@@ -212,6 +213,7 @@ export async function bookAction(slug: string, _previous: BookingFormState, form
       comment: input.comment,
       marketingConsent: input.marketing,
       reviewOptOut: input.reviewOptOut,
+      whatsappOptIn: input.whatsappOptIn,
       source: formData.get("embed") === "1" ? "WIDGET" : "WEB",
     });
     if (!result.ok) {
@@ -247,7 +249,7 @@ export async function bookAction(slug: string, _previous: BookingFormState, form
 
 export async function waitlistAction(slug: string, shiftId: string, _previous: BookingFormState, formData: FormData): Promise<BookingFormState> {
   const raw = bookingInputFromForm(formData);
-  const values: BookingFormValues = { name: raw.name, phone: raw.phone, email: raw.email, comment: raw.comment, marketing: raw.marketing === "on", reviewOptOut: raw.reviewOptOut === "on" };
+  const values: BookingFormValues = { name: raw.name, phone: raw.phone, email: raw.email, comment: raw.comment, marketing: raw.marketing === "on", reviewOptOut: raw.reviewOptOut === "on", whatsappOptIn: raw.whatsappOptIn === "on" };
 
   const tenant = await resolvePublicReservationsTenant(slug);
   if (!tenant) return { status: "error", values, code: "UNKNOWN" };
@@ -276,6 +278,7 @@ export async function waitlistAction(slug: string, shiftId: string, _previous: B
       comment: input.comment,
       marketingConsent: input.marketing,
       reviewOptOut: input.reviewOptOut,
+      whatsappOptIn: input.whatsappOptIn,
       source: formData.get("embed") === "1" ? "WIDGET" : "WEB",
     });
     if (!result.ok) return { status: "error", values, code: result.code };
@@ -286,15 +289,16 @@ export async function waitlistAction(slug: string, shiftId: string, _previous: B
   }
 }
 
-// ─── RES-05 y RES-19 · avisos (panel) ──────────────────────────────────────
+// ─── RES-05, RES-19 y RES-20 · avisos (panel) ──────────────────────────────────────
 
-export type NoticeSettingsFormState = { status: "idle" | "saved" } | { status: "error"; code: "NO_REVIEW_URL" };
+export type NoticeSettingsFormState = { status: "idle" | "saved" } | { status: "error"; code: "NO_REVIEW_URL" | "WHATSAPP_UNAVAILABLE" };
 
 export async function saveNoticeSettingsAction(_previous: NoticeSettingsFormState, formData: FormData): Promise<NoticeSettingsFormState> {
   const panel = await requireReservationsOwner();
   const result = await saveNoticeSettings(panel.membership.tenantId, {
     reminderEnabled: formData.get("reminderEnabled") === "on",
     reviewRequestEnabled: formData.get("reviewRequestEnabled") === "on",
+    whatsappEnabled: formData.get("whatsappEnabled") === "on",
   });
   if (!result.ok) return { status: "error", code: result.code };
   revalidatePath(SETTINGS_PATH);
