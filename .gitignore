@@ -20,3 +20,6 @@ packages/db/src/generated/
 
 # Descargas de la app de Claude en la carpeta del repo
 /Claude outputs/
+
+# Fotos guardadas en local con `pnpm dev` sin claves de R2 (modules/media)
+apps/platform/public/media-local/

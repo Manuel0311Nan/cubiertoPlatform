@@ -7,38 +7,12 @@ import { Alert } from "@/ui/forms/field-error";
 import { SubmitButton } from "@/ui/forms/submit-button";
 import { startMenuImportAction, type ImportFormState } from "../actions";
 import { MENU_PATH } from "../domain/menu";
+import { shrinkImage } from "@/modules/media/ui/shrink-image";
 
 const t = es.menu.import;
 
 /** Lado largo de una foto antes de subirla: se lee bien y pesa unos cientos de kB (MENU-11). */
 const MAX_SIDE = 2000;
-const JPEG_QUALITY = 0.82;
-
-/**
- * Reduce una foto en el navegador (createImageBitmap respeta la orientación de la cámara). Si el
- * navegador no puede abrirla (p. ej. HEIC fuera de Safari), se sube tal cual y el servidor lo dice.
- */
-async function shrink(file: File): Promise<File> {
-  if (!file.type.startsWith("image/")) return file;
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-    if (scale === 1 && file.type !== "image/heic" && file.type !== "image/heif" && file.size < 1_000_000) {
-      bitmap.close();
-      return file;
-    }
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY));
-    if (!blob) return file;
-    return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg", lastModified: file.lastModified });
-  } catch {
-    return file;
-  }
-}
 
 /**
  * MENU-11: subir fotos o un PDF de la carta. Sin JavaScript el formulario sube los archivos tal
@@ -58,7 +32,7 @@ export function ImportForm() {
     if (files.length === 0) return;
     setPreparing(true);
     try {
-      const shrunk = await Promise.all(files.map(shrink));
+      const shrunk = await Promise.all(files.map((file) => shrinkImage(file, MAX_SIDE)));
       const transfer = new DataTransfer();
       for (const file of shrunk) transfer.items.add(file);
       // Solo si el campo sigue teniendo lo mismo (el dueño puede haber elegido otra cosa entretanto).
