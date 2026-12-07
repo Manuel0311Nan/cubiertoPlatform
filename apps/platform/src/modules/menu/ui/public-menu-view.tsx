@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { carta } from "@/i18n/es-carta";
+import { createContext, useContext } from "react";
+import { CARTA_DICTIONARIES, type CartaDictionary } from "@/i18n/carta-locales";
 import { ALLERGENS, type AllergenKey } from "../domain/allergens";
 import { formatPrice } from "../domain/price-format";
 import { filterSections, type PublicItem, type PublicMenu } from "../domain/public";
+import type { PublicLocale } from "../domain/translation";
 
-const t = carta.publicMenu;
-const names = carta.allergens;
+/** MENU-07: los textos fijos y los nombres oficiales de los alérgenos van en el idioma de la carta. */
+const Dictionary = createContext<CartaDictionary>(CARTA_DICTIONARIES.es);
 /** Los dos que más se buscan, a la vista; el resto, en "Más alérgenos" (vista M3). */
 const QUICK: readonly AllergenKey[] = ["GLUTEN", "MILK"];
 
@@ -17,11 +19,12 @@ export interface LaterMenu {
   when: string;
 }
 
-function list(values: string[]): string {
-  return values.length <= 1 ? (values[0] ?? "") : `${values.slice(0, -1).join(", ")} y ${values.at(-1)}`;
+function list(values: string[], and: string): string {
+  return values.length <= 1 ? (values[0] ?? "") : `${values.slice(0, -1).join(", ")} ${and} ${values.at(-1)}`;
 }
 
 function Prices({ item, setMenu }: { item: PublicItem; setMenu: boolean }) {
+  const t = useContext(Dictionary).publicMenu;
   const struck = item.isAvailable ? "" : "line-through opacity-70";
   if (item.prices.length === 0) return item.priceNote ? <p className={`shrink-0 text-right ${struck}`}>{item.priceNote}</p> : null;
   return (
@@ -37,10 +40,29 @@ function Prices({ item, setMenu }: { item: PublicItem; setMenu: boolean }) {
   );
 }
 
-function Item({ item, setMenu }: { item: PublicItem; setMenu: boolean }) {
-  const allergenNames = item.allergens.map((a) => names[a]);
+/** MENU-03: la foto del plato, ya reducida (480 px, 4:3). Las de arriba se cargan al momento; el resto, al acercarse. */
+function Photo({ photo, eager }: { photo: NonNullable<PublicItem["photo"]>; eager: boolean }) {
   return (
-    <li className="flex flex-col gap-1.5 border-b border-[var(--carta-line)] py-4 last:border-b-0">
+    // eslint-disable-next-line @next/next/no-img-element -- ya reducida en R2 (media); next/image la volvería a procesar y a cobrar
+    <img
+      src={photo.small}
+      alt=""
+      width={480}
+      height={360}
+      loading={eager ? undefined : "lazy"}
+      decoding="async"
+      className="aspect-[4/3] w-28 shrink-0 rounded-xl bg-[var(--carta-chip)] object-cover md:w-36"
+    />
+  );
+}
+
+function Item({ item, setMenu, eager }: { item: PublicItem; setMenu: boolean; eager: boolean }) {
+  const d = useContext(Dictionary);
+  const t = d.publicMenu;
+  const names = d.allergens;
+  const allergenNames = item.allergens.map((a) => names[a]);
+  const body = (
+    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
       <div className="flex items-start justify-between gap-4">
         <h4 className={`text-[1.0625rem] leading-snug font-[700] ${item.isAvailable ? "" : "line-through opacity-70"}`}>{item.name}</h4>
         <Prices item={item} setMenu={setMenu} />
@@ -58,27 +80,35 @@ function Item({ item, setMenu }: { item: PublicItem; setMenu: boolean }) {
       ) : (
         <p className="text-sm text-[var(--carta-mute)]">{t.noAllergens}</p>
       )}
-      {item.mayContain.length > 0 ? <p className="text-sm text-[var(--carta-mute)]">{t.mayContain(list(item.mayContain.map((a) => names[a].toLowerCase())))}</p> : null}
-      {item.tags.length > 0 ? <p className="text-sm font-[600] text-[var(--carta-mute)]">{item.tags.map((tag) => carta.tags[tag]).join(" · ")}</p> : null}
+      {item.mayContain.length > 0 ? (
+        <p className="text-sm text-[var(--carta-mute)]">{t.mayContain(list(item.mayContain.map((a) => d.grammar.lower(names[a])), d.grammar.and))}</p>
+      ) : null}
+      {item.tags.length > 0 ? <p className="text-sm font-[600] text-[var(--carta-mute)]">{item.tags.map((tag) => d.tags[tag]).join(" · ")}</p> : null}
+    </div>
+  );
+  return (
+    <li className="flex gap-3 border-b border-[var(--carta-line)] py-4 last:border-b-0">
+      {item.photo ? <Photo photo={item.photo} eager={eager} /> : null}
+      {body}
     </li>
   );
 }
 
-function MenuBlock({ menu, avoid, query, showName, headingLevel }: { menu: PublicMenu; avoid: AllergenKey[]; query: string; showName: boolean; headingLevel: 2 | 3 }) {
+function MenuBlock({ menu, avoid, query, showName, headingLevel, first }: { menu: PublicMenu; avoid: AllergenKey[]; query: string; showName: boolean; headingLevel: 2 | 3; first: boolean }) {
   const { sections } = filterSections(menu.sections, avoid, query);
   const setMenu = menu.type === "SET_MENU";
   const Title = headingLevel === 2 ? "h2" : "h3";
   if (sections.length === 0 && !setMenu) return null;
 
-  const body = sections.map((section) => (
+  const body = sections.map((section, sectionIndex) => (
     <section key={section.id} id={`seccion-${section.id}`} aria-labelledby={`titulo-${section.id}`} className="scroll-mt-20">
       <h3 id={`titulo-${section.id}`} className={setMenu ? "mt-3 text-[1.0625rem] font-[750]" : "text-[1.5rem] leading-tight font-[750] tracking-[-0.02em]"}>
         {section.name}
       </h3>
       {section.description ? <p className="text-[var(--carta-mute)]">{section.description}</p> : null}
       <ul className={setMenu ? "" : "grid gap-x-10 xl:grid-cols-2"}>
-        {section.items.map((item) => (
-          <Item key={item.id} item={item} setMenu={setMenu} />
+        {section.items.map((item, itemIndex) => (
+          <Item key={item.id} item={item} setMenu={setMenu} eager={first && sectionIndex === 0 && itemIndex < 3} />
         ))}
       </ul>
     </section>
@@ -120,13 +150,19 @@ export function PublicMenuView({
   tableToken,
   initialAvoid,
   initialQuery,
+  locale = "es",
 }: {
   menus: PublicMenu[];
   later: LaterMenu[];
   tableToken: string | null;
   initialAvoid: AllergenKey[];
   initialQuery: string;
+  /** MENU-07 */
+  locale?: PublicLocale;
 }) {
+  const d = CARTA_DICTIONARIES[locale];
+  const t = d.publicMenu;
+  const names = d.allergens;
   const [avoid, setAvoid] = useState<AllergenKey[]>(initialAvoid);
   const [query, setQuery] = useState(initialQuery);
   const [enhanced, setEnhanced] = useState(false);
@@ -158,7 +194,10 @@ export function PublicMenuView({
   );
   const filtering = avoid.length > 0 || query.trim() !== "";
   const visibleCount = menus.reduce((total, menu) => total + filterSections(menu.sections, avoid, query).sections.reduce((n, s) => n + s.items.length, 0), 0);
-  const avoidText = list(avoid.map((a) => names[a].toLowerCase()));
+  const avoidText = list(
+    avoid.map((a) => d.grammar.lower(names[a])),
+    d.grammar.and,
+  );
 
   const chip = (allergen: AllergenKey) => (
     <label
@@ -173,6 +212,7 @@ export function PublicMenuView({
   if (menus.length === 0 && later.length === 0) return <p className="py-6">{t.empty}</p>;
 
   return (
+    <Dictionary value={d}>
     <div className="lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-10">
       {navEntries.length > 1 ? (
         <nav
@@ -196,6 +236,7 @@ export function PublicMenuView({
 
       <form method="get" role="search" aria-label={t.filtersTitle} className="flex flex-col gap-3 pt-4" onSubmit={(e) => enhanced && e.preventDefault()}>
         {tableToken ? <input type="hidden" name="t" value={tableToken} /> : null}
+        {locale !== "es" ? <input type="hidden" name="lang" value={locale} /> : null}
         <div className="flex flex-col gap-1">
           <label htmlFor="carta-buscar" className="text-sm font-[650]">
             {t.search}
@@ -264,7 +305,7 @@ export function PublicMenuView({
                 {t.clear}
               </button>
             ) : (
-              <a href={tableToken ? `?t=${encodeURIComponent(tableToken)}` : "?"} className="inline-flex min-h-11 items-center font-[650] underline underline-offset-4">
+              <a href={clearHref(tableToken, locale)} className="inline-flex min-h-11 items-center font-[650] underline underline-offset-4">
                 {t.clear}
               </a>
             )
@@ -277,8 +318,8 @@ export function PublicMenuView({
 
       <div className="flex flex-col gap-8 pt-2 pb-6">
         {filtering && visibleCount === 0 ? <p className="font-[650]">{t.nothing}</p> : null}
-        {menus.map((menu) => (
-          <MenuBlock key={menu.id} menu={menu} avoid={avoid} query={query} showName={menus.length > 1} headingLevel={2} />
+        {menus.map((menu, index) => (
+          <MenuBlock key={menu.id} menu={menu} avoid={avoid} query={query} showName={menus.length > 1} headingLevel={2} first={index === 0} />
         ))}
         {later.length > 0 ? (
           <section aria-labelledby="otras-cartas" className="flex flex-col gap-3">
@@ -294,7 +335,7 @@ export function PublicMenuView({
                   </span>
                 </summary>
                 <div className="px-4 pb-4">
-                  <MenuBlock menu={menu} avoid={avoid} query={query} showName={false} headingLevel={3} />
+                  <MenuBlock menu={menu} avoid={avoid} query={query} showName={false} headingLevel={3} first={false} />
                 </div>
               </details>
             ))}
@@ -303,5 +344,15 @@ export function PublicMenuView({
       </div>
       </div>
     </div>
+    </Dictionary>
   );
+}
+
+/** "Quitar filtros" sin JavaScript: conserva la mesa y el idioma. */
+function clearHref(tableToken: string | null, locale: PublicLocale): string {
+  const params = new URLSearchParams();
+  if (tableToken) params.set("t", tableToken);
+  if (locale !== "es") params.set("lang", locale);
+  const search = params.toString();
+  return search ? `?${search}` : "?";
 }

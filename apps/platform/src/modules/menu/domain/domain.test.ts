@@ -50,8 +50,15 @@ describe("MENU-03 y MENU-05 · platos", () => {
         mayContain: [],
         tags: [],
         isAvailable: true,
+        imageKey: null,
+        keepName: false,
       },
     });
+  });
+
+  test("MENU-03: la foto y \"no traducir el nombre\" pasan del formulario", () => {
+    const result = parseItemForm(item({ imageKey: " t/a/dish/x.webp ", keepName: true }), "A_LA_CARTE");
+    expect(result.ok && { imageKey: result.data.imageKey, keepName: result.data.keepName }).toEqual({ imageKey: "t/a/dish/x.webp", keepName: true });
   });
 
   test("MENU-03: varios precios llevan etiqueta (copa / botella)", () => {

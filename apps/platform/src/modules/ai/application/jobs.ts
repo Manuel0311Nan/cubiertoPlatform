@@ -83,6 +83,46 @@ export async function getAiJob(tenantId: string, jobId: string): Promise<AiJobVi
   });
 }
 
+export interface AiJobListItem extends AiJobView {
+  idempotencyKey: string;
+  input: unknown;
+  nextAttemptAt: Date;
+}
+
+/**
+ * Trabajos del local de una tarea, para quien los lanzó en grupo (MENU-07: una carta larga son
+ * varios trabajos de 40 textos con la misma `idempotencyKey` de partida). Más antiguos primero.
+ */
+export async function listAiJobs(
+  tenantId: string,
+  filter: { taskId: string; keyPrefix?: string; status?: AiJobStatus; finishedAfter?: Date },
+): Promise<AiJobListItem[]> {
+  return getTenantDb(tenantId).aiJob.findMany({
+    where: {
+      taskId: filter.taskId,
+      ...(filter.keyPrefix ? { idempotencyKey: { startsWith: filter.keyPrefix } } : {}),
+      ...(filter.status ? { status: filter.status } : {}),
+      ...(filter.finishedAfter ? { finishedAt: { gte: filter.finishedAfter } } : {}),
+    },
+    orderBy: { createdAt: "asc" },
+    take: 200,
+    select: {
+      id: true,
+      taskId: true,
+      status: true,
+      progressDone: true,
+      progressTotal: true,
+      output: true,
+      error: true,
+      createdAt: true,
+      finishedAt: true,
+      idempotencyKey: true,
+      input: true,
+      nextAttemptAt: true,
+    },
+  });
+}
+
 /** Para trabajos con partes (MENU-07): el panel muestra "Traduciendo `done` de `total`". */
 export async function reportAiJobProgress(tenantId: string, jobId: string, done: number, total?: number) {
   await getTenantDb(tenantId).aiJob.updateMany({

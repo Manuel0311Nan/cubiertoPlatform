@@ -126,6 +126,10 @@ export type SectionInput = z.output<typeof sectionInputSchema>;
 
 // ─── Plato ─────────────────────────────────────────────────────────────────────
 
+/** MENU-03: foto del plato en 4:3, de 1.200 px, y otra de 480 px para la carta en el móvil. */
+export const DISH_PHOTO = { maxSide: 1200, aspect: 4 / 3, variants: [480] } as const;
+export const DISH_PHOTO_SMALL = 480;
+
 export interface ItemFormValues {
   name: string;
   description: string;
@@ -137,6 +141,10 @@ export interface ItemFormValues {
   soldOut: boolean;
   /** MENU-05: "Este plato no contiene ninguno de los 14 alérgenos" */
   noAllergensConfirmed: boolean;
+  /** MENU-03: clave de la foto actual o recién subida; "" = sin foto. */
+  imageKey: string;
+  /** MENU-07: el nombre no se traduce ("Pulpo a feira"). */
+  keepName: boolean;
 }
 
 export interface ItemInput {
@@ -148,9 +156,13 @@ export interface ItemInput {
   mayContain: AllergenKey[];
   tags: MenuTagKey[];
   isAvailable: boolean;
+  /** MENU-03: clave de la foto en el almacén (nunca la URL). Sin el campo, no se toca. */
+  imageKey?: string | null;
+  /** MENU-07. Sin el campo, no se toca. */
+  keepName?: boolean;
 }
 
-export type ItemField = "name" | "description" | "prices" | "priceNote" | "allergens";
+export type ItemField = "name" | "description" | "prices" | "priceNote" | "allergens" | "photo";
 export type ItemFormErrors = Partial<Record<ItemField, string>> & {
   /** Filas de precio con error, por índice: "PRICE_INVALID" | "LABEL_REQUIRED" */
   priceRows?: Record<number, string>;
@@ -207,6 +219,8 @@ export function parseItemForm(values: ItemFormValues, menuType: MenuTypeKey): { 
       mayContain,
       tags: [...new Set(values.tags.filter(isTag))],
       isAvailable: !values.soldOut,
+      imageKey: values.imageKey.trim() === "" ? null : values.imageKey.trim(),
+      keepName: values.keepName,
     },
   };
 }
@@ -223,5 +237,7 @@ export function itemFormValues(item?: ItemInput & { needsReview?: boolean }): It
     soldOut: item ? !item.isAvailable : false,
     // Un plato ya guardado sin alérgenos ya se confirmó al guardarlo; uno importado (MENU-11), no.
     noAllergensConfirmed: item && !item.needsReview ? item.allergens.length === 0 : false,
+    imageKey: item?.imageKey ?? "",
+    keepName: item?.keepName ?? false,
   };
 }

@@ -83,7 +83,7 @@ Lista de partida; se completa en cada PR que añada una.
 | `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET` | Recordatorio por WhatsApp (RES-20): webhook de n8n que recibe los mensajes y secreto HMAC compartido para firmar en las dos direcciones (`anexos/n8n-whatsapp.md`). Solo en Production: sin ellos, en producción el WhatsApp no se ofrece; en local sale por la consola | F3 |
 | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` (el mismo valor); `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` para subir mapas de código | Errores | F0 |
 | `ANTHROPIC_API_KEY`, `AI_MODEL_FAST`, `AI_MODEL_STANDARD`, `AI_MODEL_ADVANCED`, `AI_GLOBAL_BUDGET_EUR` | Servicio de IA (`modulos/04-ia.md`) | F0 (con `mock`) |
-| Credenciales de Cloudflare R2 (cuenta, bucket, clave de acceso y secreto; dominio de las imágenes) | Subida de fotos | F2 |
+| Credenciales de Cloudflare R2 (cuenta, bucket, clave de acceso y secreto; dominio de las imágenes) | Subida de fotos (platos, MENU-03, y plano, RES-16). Variables `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` (código hecho el 7/12/2026) | F2 |
 | Credenciales de Umami | Alta automática de webs | F1 |
 
 ## 6. Lo que falta del lado del negocio

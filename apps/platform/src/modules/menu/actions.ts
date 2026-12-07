@@ -28,10 +28,16 @@ import {
 } from "./application/editor";
 import { runMenuImport, startMenuImport, type ImportFile } from "./application/menu-import";
 import { restockAll } from "./application/service";
+import { runTranslationJobs, saveReviewedTranslations, setEnabledLocales, startTranslation } from "./application/translations";
+import { TRANSLATIONS_PATH, isTranslationLocale, translationReviewPath } from "./domain/translation";
+import { z } from "zod";
+import { imageUrl, uploadImage } from "@/modules/media/application/images";
+import { checkImageFile, isTenantImageKey, type ImageUploadError } from "@/modules/media/domain/image";
 import { menuCacheTag } from "./domain/cache";
 import { itemPricesChanged } from "./domain/paper-menu";
 import { checkUpload, importPath, type ImportMediaType, type UploadError } from "./domain/menu-import";
 import {
+  DISH_PHOTO,
   LIMITS,
   MENU_PATH,
   SERVICE_PATH,
@@ -179,7 +185,10 @@ export async function deleteSectionAction(formData: FormData) {
 
 // ─── Platos ────────────────────────────────────────────────────────────────────
 
-export type ItemFormState = { status: "idle"; values: ItemFormValues } | { status: "invalid"; values: ItemFormValues; errors: ItemFormErrors };
+export type ItemFormState =
+  | { status: "idle"; values: ItemFormValues }
+  /** `photoUrl`: la foto recién subida, para enseñarla aunque falte arreglar otro campo (MENU-03). */
+  | { status: "invalid"; values: ItemFormValues; errors: ItemFormErrors; photoUrl?: string | null };
 
 function itemValues(formData: FormData): ItemFormValues {
   const labels = formData.getAll("priceLabel").map(String);
@@ -194,7 +203,26 @@ function itemValues(formData: FormData): ItemFormValues {
     tags: formData.getAll("tags").map(String),
     soldOut: formData.get("soldOut") === "on",
     noAllergensConfirmed: formData.get("noAllergens") === "on",
+    imageKey: formData.get("removePhoto") === "on" ? "" : text(formData, "imageKey"),
+    keepName: formData.get("keepName") === "on",
   };
+}
+
+/**
+ * MENU-03: la foto elegida se sube antes de validar el resto, para no perderla si falta un precio.
+ * Devuelve el error de la foto, si lo hay; `values.imageKey` queda con la clave nueva.
+ */
+async function takePhoto(tenantId: string, formData: FormData, values: ItemFormValues): Promise<ImageUploadError | null> {
+  // Una clave que no es de este local (formulario manipulado) no se guarda nunca.
+  if (values.imageKey !== "" && !isTenantImageKey(values.imageKey, tenantId)) values.imageKey = "";
+  const photo = formData.get("photo");
+  if (!(photo instanceof File) || photo.size === 0) return null;
+  const problem = checkImageFile(photo);
+  if (problem) return problem;
+  const uploaded = await uploadImage({ tenantId, kind: "dish", bytes: new Uint8Array(await photo.arrayBuffer()), ...DISH_PHOTO });
+  if (!uploaded.ok) return uploaded.code;
+  values.imageKey = uploaded.key;
+  return null;
 }
 
 /** Crea un plato en la sección `sectionId` o, con `id`, lo edita (MENU-03, MENU-05). */
@@ -207,8 +235,12 @@ export async function saveItemAction(_previous: ItemFormState, formData: FormDat
   if (!context) redirect(`${MENU_PATH}?error=notFound`);
   const menuId = context.menuId;
 
+  const photoError = await takePhoto(tenantId, formData, values);
   const parsed = parseItemForm(values, context.menuType);
-  if (!parsed.ok) return { status: "invalid", values, errors: parsed.errors };
+  if (!parsed.ok || photoError) {
+    const errors = { ...(parsed.ok ? {} : parsed.errors), ...(photoError ? { photo: photoError } : {}) };
+    return { status: "invalid", values, errors, photoUrl: values.imageKey ? imageUrl(values.imageKey, tenantId, DISH_PHOTO.variants[0]) : null };
+  }
 
   const savedId = id ? ((await updateItem(tenantId, id, parsed.data)) ? id : null) : await createItem(tenantId, text(formData, "sectionId"), parsed.data);
   refresh(tenantId, menuId);
@@ -290,4 +322,54 @@ export async function startMenuImportAction(_previous: ImportFormState, formData
     if (status === "DONE") revalidatePath(MENU_PATH, "layout");
   });
   redirect(importPath(started.importId));
+}
+
+// ─── Idiomas (MENU-07) ─────────────────────────────────────────────────────────
+
+/** Idiomas que ofrece la carta. Un idioma quitado deja de salir en la carta pública (sus traducciones se guardan). */
+export async function saveLocalesAction(formData: FormData) {
+  const tenantId = await requireMenuEditor();
+  await setEnabledLocales(tenantId, formData.getAll("locales").map(String));
+  revalidateTag(menuCacheTag(tenantId));
+  redirect(`${TRANSLATIONS_PATH}?aviso=localesSaved`);
+}
+
+const batchSchema = z.string().regex(/^[A-Za-z0-9_-]{8,40}$/);
+
+/**
+ * "Traducir con IA" (MENU-07, AI-05): encola la traducción de lo que falta y la arranca después de
+ * responder; lleva a la revisión del idioma, que enseña el progreso.
+ */
+export async function startTranslationAction(formData: FormData) {
+  const panel = await requireMenuEditorPanel();
+  const tenantId = panel.membership.tenantId;
+  const locale = text(formData, "locale");
+  const batch = batchSchema.safeParse(text(formData, "batch"));
+  if (!isTranslationLocale(locale) || !batch.success) redirect(`${TRANSLATIONS_PATH}?error=notFound`);
+  const started = await startTranslation(tenantId, locale, batch.data, panel.venue?.name);
+  if (!started.ok) redirect(`${TRANSLATIONS_PATH}?error=${started.code === "NOTHING_TO_TRANSLATE" ? "nothingToTranslate" : "localeDisabled"}`);
+  after(() => runTranslationJobs(tenantId, started.jobIds));
+  redirect(`${translationReviewPath(locale)}?lote=${started.batch}`);
+}
+
+/** MENU-07, AI-06: lo revisado de una carta se guarda como `REVIEWED` y se publica. */
+export async function saveTranslationReviewAction(formData: FormData) {
+  const tenantId = await requireMenuEditor();
+  const locale = text(formData, "locale");
+  if (!isTranslationLocale(locale)) redirect(`${TRANSLATIONS_PATH}?error=notFound`);
+  const keys = formData.getAll("key").map(String).slice(0, 2000);
+  const saved = await saveReviewedTranslations(
+    tenantId,
+    locale,
+    keys.map((key) => ({
+      key,
+      name: text(formData, `name:${key}`),
+      description: text(formData, `description:${key}`),
+      priceNote: text(formData, `priceNote:${key}`),
+    })),
+  );
+  revalidateTag(menuCacheTag(tenantId));
+  revalidatePath(TRANSLATIONS_PATH, "layout");
+  const menuId = text(formData, "menuId");
+  redirect(`${translationReviewPath(locale)}?aviso=saved&n=${saved}${menuId ? `#carta-${encodeURIComponent(menuId)}` : ""}`);
 }

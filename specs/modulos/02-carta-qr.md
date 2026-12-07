@@ -1,6 +1,6 @@
 # 02 · Carta digital y QR (`MENU`)
 
-**Estado:** v0.4 (4/12/2026: MENU-11) · **Fase:** F2 (en curso: editor y página pública hechos el 28/11/2026; agotados en servicio, el 29/11/2026; códigos QR y carta en papel, el 4/12/2026) · **Depende de:** `00-plataforma.md`
+**Estado:** v0.5 (7/12/2026: fotos y traducción) · **Fase:** F2 (en curso: editor y página pública hechos el 28/11/2026; agotados en servicio, el 29/11/2026; códigos QR y carta en papel, el 4/12/2026; fotos de los platos y traducción, el 7/12/2026) · **Depende de:** `00-plataforma.md`
 
 ## 1. Objetivo
 
@@ -66,7 +66,8 @@ model MenuItem {
   description String?                    // ≤ 300 caracteres
   prices      Json                       // hasta 4: [{ label: "Copa" | null, priceCents: 350 }]; [] en SET_MENU o "según mercado" (28/11/2026)
   priceNote   String?                    // "S/M", "por persona", "según mercado"
-  imageAssetId String?                   // llega con las fotos de los platos
+  imageKey    String?                    // MENU-03: clave de la foto en R2 (`t/<tenantId>/dish/<id>.webp`), nunca la URL
+  keepName    Boolean @default(false)    // MENU-07: el nombre no se traduce ("Pulpo a feira")
   needsReview Boolean @default(false)    // MENU-11: plato importado sin revisar; la carta no se publica hasta revisarlo
   suggestedAllergens Allergen[]          // MENU-11: alérgenos sugeridos por la IA; nunca se copian solos a `allergens`
 }
@@ -101,8 +102,8 @@ model Translation {                      // para Menu, MenuSection y MenuItem
   locale     String                      // "en", "fr", "de", "it", "pt"
   fields     Json                        // { name, description, priceNote }
   status     TranslationStatus           // DRAFT_AI | REVIEWED | STALE
-  sourceHash String                      // hash del texto en español al traducir
-  @@unique([entityType, entityId, locale])
+  sourceHash String                      // huella del texto en español (nombre, descripción, nota y keepName) al traducir o revisar
+  @@unique([tenantId, entityType, entityId, locale])
   @@index([tenantId, locale])
 }
 
@@ -252,6 +253,26 @@ MENU-11 en `/panel/carta/importar`, tal como se describe arriba. Lo que concreta
 - **En el editor**, los platos importados llevan "Por revisar" y "Alérgenos sin revisar" (no "Sin alérgenos declarados"); la confirmación de "sin alérgenos" de MENU-05 no viene marcada.
 - **Sin JavaScript** funciona igual: las fotos se suben sin reducir, el progreso se recarga con `<meta http-equiv="refresh">` y "Marcar estos" no aparece (los alérgenos se marcan a mano).
 
+### Implementado: fotos de los platos (7/12/2026)
+
+MENU-03 (la foto) en la ficha del plato, solo para el `OWNER`. Lo que concreta:
+
+- **Almacén:** Cloudflare R2 por la pieza común `modules/media` (la usa también la foto del plano, RES-16). Se guarda la clave, nunca la URL; una clave de otro local no se sirve. Sin claves de R2 (una preview), el campo de foto no aparece y la ficha lo dice.
+- **Formato:** JPG, PNG o WebP de hasta 4 MB (una HEIC del iPhone la convierte el navegador). Se recorta al centro en 4:3, se guarda en WebP a 1.200 px y a 480 px, **sin EXIF ni ubicación**. Con JavaScript se reduce antes de subirla.
+- **Carta pública:** miniatura de 480 px a la izquierda de cada plato con foto; el resto de la carta igual. La carta en papel (MENU-10) no lleva fotos.
+- **Duplicar una carta** comparte las fotos; cambiar o quitar una foto no la borra del almacén (limpieza de fotos sin uso: pendiente, §9).
+
+### Implementado: traducción asistida (7/12/2026)
+
+MENU-07 en `/panel/carta/idiomas` (vista D12), solo para el `OWNER`. Lo que concreta:
+
+- **Idiomas:** `MenuSettings.enabledLocales` son los idiomas activados. La carta pública ofrece un idioma activado en cuanto tiene algún texto revisado.
+- **Qué se traduce:** nombre y descripción de cartas y secciones; nombre, descripción y nota de precio de los platos. **No** se traducen las etiquetas de los precios ("Copa", "Media"), el texto propio del aviso de alérgenos (`allergenNoticeExtra`) ni la carta en papel: siguen en español (§9).
+- **"Traducir con IA"** solo encarga lo que falta o está desactualizado, en trabajos de 40 textos (`menu.translate`, AI-05), y cuenta en el presupuesto mensual de IA del local. Lo que devuelve la IA es `DRAFT_AI`; un trabajo que termina tarde no pisa lo que el dueño ya revisó.
+- **Revisar:** una carta por formulario, español a la izquierda y traducción a la derecha. "Guardar y publicar" deja esos textos `REVIEWED` sobre el español de ese momento; un nombre vacío no se guarda y sigue en español. También se puede traducir a mano.
+- **STALE:** al cambiar el texto en español (o "no traducir el nombre") la traducción pasa a `STALE`, la página pública enseña ese texto en español y la pestaña lo cuenta como desactualizado.
+- **Carta pública:** selector de idioma arriba (nombres en su idioma, `lang` y `hreflang`); `?lang=` en la dirección; sin elegir, el primer idioma publicado del navegador (`Accept-Language`) o español. Textos fijos, horario y **nombres oficiales de los alérgenos** en cada idioma desde un diccionario (`i18n/carta-locales.ts`), nunca desde la IA. Si algún plato sigue en español, un aviso lo dice. Los precios siguen con formato español (`12,50 €`).
+
 ## 7. Fase 2 (no construir en el MVP)
 
 Para que el modelo no lo impida: pedidos en mesa usarán `Table.qrToken` para saber la mesa, un `Order` con líneas que referencian `MenuItem` y copian nombre y precio en el momento del pedido, una pantalla de sala/cocina en tablet y pago opcional con Stripe Checkout. No crear tablas ni rutas de esto ahora.
@@ -263,6 +284,8 @@ Para que el modelo no lo impida: pedidos en mesa usarán `Table.qrToken` para sa
 - MENU-05: el filtro "sin gluten" oculta platos con `GLUTEN` en `allergens` o en `mayContain`.
 - MENU-06: carta con ventana L–V 13:00–16:00 aparece disponible un martes a las 14:00 en `Europe/Madrid` y no un sábado.
 - MENU-07: editar el nombre en español marca la traducción como `STALE` y la pública vuelve al español.
+- MENU-07: un `DRAFT_AI` no se publica; el local B no ve ni guarda traducciones del A; volver a traducir solo encarga lo desactualizado.
+- MENU-03: la foto se guarda sin EXIF, en 4:3 y en dos tamaños; una clave de foto de otro local no se sirve.
 - MENU-11: la importación nunca escribe `allergens` ni `mayContain`; una carta con un plato `needsReview` no se publica; `"12,50 €"` en la salida de la IA se guarda como `1250` y `"según mercado"` como nota sin precio; los archivos subidos no quedan en la base de datos ni en el almacén de imágenes; el local B no ve el trabajo de importación del A; con el proveedor `mock` el flujo completo crea una carta sin publicar.
 - MENU-10: un precio cambiado aparece igual en la página pública y en el PDF generado después; el PDF muestra la fecha de generación.
 
@@ -271,5 +294,7 @@ Para que el modelo no lo impida: pedidos en mesa usarán `Table.qrToken` para sa
 - [ ] ¿Límite de platos o fotos por plan? (propuesta: sin límite en el MVP, revisar con el uso)
 - [x] ~~¿Cartas de vinos con varios precios por plato (copa / botella)?~~ Sí: hasta 4 precios con etiqueta (28/11/2026).
 - [x] ~~MENU-11: ¿la importación cuenta en el presupuesto de IA del local?~~ No: la paga Cubierto como parte del alta, con 5 al día como máximo (4/12/2026).
-- [ ] Coste de traducción con IA: ¿incluido sin límite o con un número de traducciones al mes?
+- [ ] Coste de traducción con IA: ¿incluido sin límite o con un número de traducciones al mes? (De momento cuenta en el presupuesto mensual de IA del local, 2 € por defecto; una carta de 80 textos con Haiku cuesta céntimos.)
+- [ ] MENU-07: ¿traducir también las etiquetas de los precios ("Copa", "Media"), el texto propio del aviso de alérgenos y la carta en papel?
+- [ ] MENU-03: ¿cuándo se borran del almacén las fotos que ya no usa ningún plato? (propuesta: un barrido mensual desde el cron diario)
 - [x] ~~MENU-09: ¿se mantiene ocultar precios?~~ No: los precios se ven siempre (28/11/2026).

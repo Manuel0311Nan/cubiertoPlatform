@@ -12,6 +12,8 @@ const item = (name: string, overrides: Partial<PublicItem> = {}): PublicItem => 
   mayContain: [],
   tags: [],
   isAvailable: true,
+  photo: null,
+  keepName: false,
   ...overrides,
 });
 

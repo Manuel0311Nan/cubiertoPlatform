@@ -181,10 +181,26 @@ Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
 - Migración `20261204120000_menu_import` (`MenuItem.needsReview`, `MenuItem.suggestedAllergens`, `MenuImport` con RLS). Límite del cuerpo de las Server Actions a 4,5 MB.
 - **Falta para usarla con clientes:** `ANTHROPIC_API_KEY` en producción, pasar `pnpm ai:eval menu.import` contra el modelo real y revisar las condiciones de datos de Anthropic (AI-07).
 
+#### 7. Fotos de los platos · MENU-03 (7/12/2026, ola 3, PR pendiente)
+- **Pieza común de fotos** (`modules/media`, también para la foto del plano de RES-16): sharp abre la foto, la gira según la cámara, la recorta si hace falta, la reduce y la guarda en WebP **sin metadatos** (ni EXIF ni ubicación) en Cloudflare R2, firmada con `aws4fetch`. En la base de datos va la clave (`t/<local>/<tipo>/<id>.webp`), nunca la URL; una clave de otro local no se sirve. En `pnpm dev` sin claves se guardan en `public/media-local/`; en tests, en memoria; en una preview sin claves de R2, las fotos se desactivan y la ficha lo dice.
+- **En la ficha del plato:** "Foto del plato" con la actual y "Quitar la foto". Se recorta en 4:3 a 1.200 px y se guarda otra de 480 px para el móvil. Con JavaScript la foto se reduce en el móvil antes de subirla (y una HEIC del iPhone pasa a JPEG); sin él se sube tal cual, hasta 4 MB. Si falta otro campo, la foto ya subida no se pierde.
+- **En la carta pública:** miniatura a la izquierda del plato (480 px, con ancho y alto para que no salte la página), las tres primeras al momento y el resto al acercarse. En el editor, miniatura en cada fila.
+- Duplicar una carta comparte las fotos; por eso cambiar o quitar una foto no la borra de R2 (las fotos sin uso se limpiarán más adelante).
+- Dependencias nuevas: `sharp` (ya la usaba Next por dentro) y `aws4fetch` (2 kB, sin dependencias, en lugar del SDK de AWS).
+
+#### 8. Traducción de la carta · MENU-07 (7/12/2026, ola 3, PR pendiente)
+- **Pestaña "Idiomas"** (`/panel/carta/idiomas`, vista D12, solo responsable): marcar inglés, francés, alemán, italiano o portugués y ver por idioma cuántos textos hay revisados, por revisar, desactualizados o sin traducir.
+- **"Traducir con IA"** encola la tarea `menu.translate` v1 (ya existía) en trabajos de 40 textos (AI-05) y solo con lo que falta o ha cambiado: lo revisado y al día no se vuelve a pagar. Pulsar dos veces no duplica el trabajo. Cuenta en el presupuesto mensual de IA del local; sin presupuesto, la pantalla lo explica y deja traducir a mano.
+- **Revisar lado a lado** (`/panel/carta/idiomas/<idioma>`): español a la izquierda y la traducción a la derecha, una carta por formulario, con el estado de cada texto. Mientras la IA traduce, progreso que se recarga solo cada 3 s. "Guardar y publicar" marca la carta como revisada (`REVIEWED`); un nombre vacío sigue en español. Se puede traducir a mano sin IA.
+- **"No traducir el nombre"** en la ficha del plato (`MenuItem.keepName`) para nombres propios ("Pulpo a feira").
+- **Desactualizada:** al cambiar en español el nombre, la descripción, la nota de precio o "no traducir el nombre", la traducción pasa a `STALE` (huella `sourceHash`) y la carta pública vuelve al español en ese texto hasta revisarla.
+- **Carta pública:** selector de idioma (con el nombre de cada idioma en su idioma) cuando hay algo revisado; sin elegir, el idioma del navegador si está publicado, si no español; `?lang=` en la dirección y `hreflang` para buscadores. Los textos fijos de la página, el horario de las cartas y los **nombres oficiales de los 14 alérgenos** van en cada idioma desde un diccionario fijo, nunca desde la IA. Si queda algún plato sin traducir, la página lo avisa.
+- El cron diario barre ahora los trabajos de IA pendientes (AI-05); lo normal es que terminen solos con `after()` o al abrir la pantalla de progreso. Sin cron cada minuto (PLT-08).
+- Migración `20261207000000_ola3` (la trae el hilo del plano, RES-16): `MenuItem.imageKey`, `MenuItem.keepName` y `Translation` con RLS.
+- **Falta para usarla con clientes:** `ANTHROPIC_API_KEY` en producción y pasar `pnpm ai:eval menu.translate` contra el modelo real.
+
 ### Siguiente en F2
-1. Fotos de los platos (almacén decidido: Cloudflare R2; faltan la cuenta y las claves). ← siguiente
-2. Traducción con IA y su revisión (MENU-07).
-3. Página mínima del local (WEB-16).
+1. Página mínima del local (WEB-16).
 
 ## F3 · Reservas · pendiente
 RES-12 (sin overbooking) primero; después reservar desde la web y el widget, emails, cancelación por enlace, vista del día, plano de sala, clientes, lista de espera y WhatsApp. Aquí llegan el barrido del outbox desde el panel, el cron diario y los recordatorios, el email de reseña (RES-19) y la confirmación y el recordatorio por WhatsApp (RES-20, necesita el VPS con n8n).
