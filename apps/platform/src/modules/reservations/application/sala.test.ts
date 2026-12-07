@@ -52,10 +52,15 @@ async function book(tenantId: string, overrides: Partial<NewReservation> = {}) {
   return result.reservation;
 }
 
-beforeAll(() => requireTestDatabase());
+beforeAll(async () => {
+  requireTestDatabase();
+  // PLT-10: anonimizar deja una fila en AuditLog con el usuario que lo hizo (clave foránea a User).
+  await getSystemDb().user.upsert({ where: { id: ACTOR }, create: { id: ACTOR, email: `${ACTOR}@example.test` }, update: {} });
+});
 afterAll(async () => {
   const db = getSystemDb();
   const where = { tenantId: { in: tenantIds } };
+  await db.auditLog.deleteMany({ where });
   await db.outboxEvent.deleteMany({ where });
   await db.reservationEvent.deleteMany({ where });
   await db.reservationTable.deleteMany({ where });
@@ -66,6 +71,7 @@ afterAll(async () => {
   await db.reservationSettings.deleteMany({ where });
   await db.venue.deleteMany({ where });
   await db.tenant.deleteMany({ where: { id: { in: tenantIds } } });
+  await db.user.deleteMany({ where: { id: ACTOR } });
   await disconnectDb();
 });
 
@@ -295,6 +301,10 @@ describe("RES-13 · fichas de cliente", () => {
     expect(reservations[0]!.customerComment).toBeNull();
     expect((await searchCustomers(tenantId, "")).items).toHaveLength(0);
     expect(await anonymizeCustomer(tenantId, ACTOR, customer.id, now)).toBe(false);
+    // PLT-10: queda en la auditoría una sola vez, sin datos personales.
+    const audit = await db.auditLog.findMany({ where: { action: "customer.anonymized" } });
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ actorUserId: ACTOR, data: { customerId: customer.id, by: "venue" } });
   });
 });
 

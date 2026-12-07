@@ -93,6 +93,19 @@ export const publicReservations = {
   waitlistDoneTitle: (name: string) => `Te hemos apuntado, ${name}`,
   waitlistDoneBody: (time: string) => `Estás en la lista de espera para las ${time}. Si se libera un hueco, el local te confirma la mesa por email. Si no te escribe, no tienes reserva.`,
   alreadyWaiting: "Ya estás en la lista de espera de ese turno con este teléfono.",
+  /**
+   * PLT-10: información básica sobre protección de datos junto a la casilla (art. 11 LOPDGDD).
+   * Borrador legal, texto 2: pendiente de revisión del abogado.
+   */
+  privacyInfo: (venue: string, email: string | null, phone: string | null) =>
+    `${venue} usa tus datos para gestionar tu reserva y avisarte de ella. Puedes verlos, corregirlos o pedir que los borremos${email ? ` escribiendo a ${email}` : phone ? ` llamando o escribiendo al ${phone}` : " pidiéndoselo al local"}.`,
+  privacyLink: "Política de privacidad",
+  opensInNewTab: "(se abre en otra pestaña)",
+  /** RES-07: widget para la web del local. */
+  widget: {
+    iframeTitle: "Reservar mesa",
+    noscriptLink: "Reservar mesa",
+  },
 };
 
 export const reservationSettings = {
@@ -198,6 +211,14 @@ export const reservationSettings = {
     whatsappText: (venue: string, url: string) => `Gracias por escribir a ${venue}. Puedes reservar en un minuto aquí: ${url}. Si lo prefieres, dinos día, hora y cuántos sois.`,
     whatsappCopy: "Copiar mensaje",
     whatsappCopied: "Mensaje copiado",
+    /** RES-07 */
+    widgetTitle: "Reservas dentro de tu web",
+    widgetIntro:
+      "Pega este código en tu web donde quieras que salga el formulario de reservas. Se adapta al alto de cada paso y al móvil, y las reservas entran aquí con las mismas reglas.",
+    widgetLabel: "Código para tu web",
+    widgetColorHint: "Para que el botón salga con el color de tu marca, cambia el color de data-color (por ejemplo #1f6f5c) o quítalo.",
+    widgetCopy: "Copiar código",
+    widgetCopied: "Código copiado",
   },
   notices: {
     title: "Avisos",

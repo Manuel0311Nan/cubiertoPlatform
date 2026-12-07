@@ -6,6 +6,7 @@ import { getReservationConfig, publicReservationsUrl } from "@/modules/reservati
 import { getWhatsAppOffer } from "@/modules/reservations/application/whatsapp";
 import { listShiftClosures } from "@/modules/reservations/application/settings";
 import { MAX_PARTY_SIZE } from "@/modules/reservations/domain/settings";
+import { widgetSnippet } from "@/modules/reservations/domain/widget";
 import { isLocalDate, localToday } from "@/modules/reservations/domain/time";
 import { NoticesForm } from "@/modules/reservations/ui/notices-form";
 import { RulesForm } from "@/modules/reservations/ui/rules-form";
@@ -56,6 +57,8 @@ export default async function ReservationSettingsPage({ searchParams }: { search
   const whatsapp = await getWhatsAppOffer(tenantId, config);
   const bookingUrl = slug ? publicReservationsUrl(slug) : null;
   const link = t.bookingLink;
+  // RES-07: el ejemplo lleva un color para que se vea dónde cambiarlo; el color se elige en la web.
+  const snippet = slug && bookingUrl ? widgetSnippet(new URL(bookingUrl).origin, slug, es.publicReservations.widget.noscriptLink, "#2b2118") : null;
 
   const previewDate = query.dia && isLocalDate(query.dia) ? query.dia : null;
   const previewPeople = Math.min(Math.max(Number(query.personas) || 2, 1), MAX_PARTY_SIZE);
@@ -120,6 +123,32 @@ export default async function ReservationSettingsPage({ searchParams }: { search
               </div>
             </div>
           </details>
+          {snippet ? (
+            <details className="rounded-2xl border border-line bg-white p-4">
+              <summary className="cursor-pointer font-[650]">{link.widgetTitle}</summary>
+              <div className="mt-3 flex flex-col gap-3">
+                <p className="max-w-[62ch] text-mute">{link.widgetIntro}</p>
+                <label htmlFor="booking-widget" className="text-sm font-[650]">
+                  {link.widgetLabel}
+                </label>
+                <textarea
+                  id="booking-widget"
+                  readOnly
+                  rows={4}
+                  value={snippet}
+                  spellCheck={false}
+                  aria-describedby="booking-widget-hint"
+                  className="input py-3 font-mono text-[0.8125rem] leading-snug"
+                />
+                <p id="booking-widget-hint" className="max-w-[62ch] text-sm text-mute">
+                  {link.widgetColorHint}
+                </p>
+                <div>
+                  <CopyButton text={snippet} label={link.widgetCopy} copiedLabel={link.widgetCopied} failedLabel={link.copyFailed} />
+                </div>
+              </div>
+            </details>
+          ) : null}
         </Card>
       ) : null}
 

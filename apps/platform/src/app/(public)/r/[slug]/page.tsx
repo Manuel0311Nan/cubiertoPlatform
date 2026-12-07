@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
@@ -13,9 +14,11 @@ import { findSlot } from "@/modules/reservations/domain/availability";
 import { addDaysToDate, isLocalDate, isLocalTime, localToday } from "@/modules/reservations/domain/time";
 import { BookingForm } from "@/modules/reservations/ui/booking-form";
 import { publicReservationsTheme } from "@/modules/reservations/ui/public-theme";
+import { EmbedResizer } from "@/modules/reservations/ui/embed-resizer";
+import { brandTheme, embedParams, parseBrandColor } from "@/modules/reservations/domain/widget";
 
 type Params = { slug: string };
-type Search = { personas?: string; dia?: string; fecha?: string; hora?: string; embed?: string; espera?: string };
+type Search = { personas?: string; dia?: string; fecha?: string; hora?: string; embed?: string; color?: string; espera?: string };
 
 /** La disponibilidad nunca se sirve de una página estática (RES-01). */
 export const dynamic = "force-dynamic";
@@ -81,6 +84,10 @@ export default async function PublicReservationsPage({ params, searchParams }: {
   const now = new Date();
   const today = localToday(venue.timezone, now);
   const embed = query.embed === "1";
+  // RES-07: color de marca del widget (`data-color` del snippet). Solo embebido.
+  const brandColor = embed ? parseBrandColor(query.color) : null;
+  const brand = brandColor ? brandTheme(brandColor) : null;
+  const keep = embedParams(embed, brandColor);
   const base = `/r/${slug}`;
 
   const people = Number(query.personas);
@@ -102,7 +109,7 @@ export default async function PublicReservationsPage({ params, searchParams }: {
   const selectedDay = pickedDay ?? today;
   const otherDay = pickedDay && !days.includes(pickedDay) ? pickedDay : "";
   const lastDay = addDaysToDate(today, rules.maxAdvanceDays);
-  const qs = (extra: Record<string, string>) => `${base}?${new URLSearchParams({ ...(embed ? { embed: "1" } : {}), ...extra })}`;
+  const qs = (extra: Record<string, string>) => `${base}?${new URLSearchParams({ ...keep, ...extra })}`;
   const whatsappHref = venue.whatsappPhone ? `https://wa.me/${venue.whatsappPhone.replace(/^\+/, "")}?text=${encodeURIComponent(t.whatsappMessage(venue.name))}` : null;
 
   const largeGroup = partySize !== null && partySize > rules.maxOnlinePartySize;
@@ -112,9 +119,23 @@ export default async function PublicReservationsPage({ params, searchParams }: {
   const waitTime = waitShift ? (waitShift.slots.find((x) => x.time === time) ?? waitShift.slots.find((x) => !x.available) ?? waitShift.slots[0]!).time : null;
   // RES-20: la casilla de WhatsApp solo en el paso 2, si el local lo ofrece y le queda cupo este mes.
   const whatsappReminder = step2 || waitShift ? (await getWhatsAppOffer(tenant.tenantId, config, now)).open : false;
+  // PLT-10: primera capa de información y enlace a la política de privacidad del local.
+  const privacy = { info: t.privacyInfo(venue.name || tenant.name, venue.email, venue.phone), href: `${base}/privacidad` };
+  // Embebido, lo que sale de la plataforma (WhatsApp) se abre fuera del iframe.
+  const external = embed ? ({ target: "_blank", rel: "noopener" } as const) : {};
+  const style = brand
+    ? ({ ...theme, "--brand": brand.button, "--brand-ink": brand.buttonText, ...(brand.accent ? { "--carta-accent": brand.accent } : {}) } as CSSProperties)
+    : theme;
+  // El botón principal toma el color de marca; el contorno de foco general (azafrán) no cambia.
+  const brandButton = brand ? "[&_.btn-primary]:border-[var(--brand)] [&_.btn-primary]:bg-[var(--brand)] [&_.btn-primary]:text-[var(--brand-ink)] " : "";
 
   return (
-    <div style={theme} className="min-h-dvh bg-[var(--carta-bg)] text-[1.0625rem] text-[var(--carta-ink)] [accent-color:var(--carta-ink)]">
+    <div
+      id="reservas"
+      style={style}
+      className={`${embed ? "" : "min-h-dvh "}${brandButton}bg-[var(--carta-bg)] text-[1.0625rem] text-[var(--carta-ink)] [accent-color:var(--carta-ink)]`}
+    >
+      {embed ? <EmbedResizer targetId="reservas" /> : null}
       <div className="mx-auto flex max-w-xl flex-col gap-6 px-4 py-6 md:px-6">
         <header className="flex flex-col gap-1">
           <h1 className="text-[2rem] leading-[1.05] font-[750] tracking-[-0.03em]">{t.title(venue.name || tenant.name)}</h1>
@@ -137,6 +158,7 @@ export default async function PublicReservationsPage({ params, searchParams }: {
               calendarPath={`${base}/calendario`}
               reviewRequest={reviewRequestActive(config)}
               whatsappReminder={whatsappReminder}
+              privacy={privacy}
             />
           ) : waitShift && waitTime && partySize && pickedDay ? (
             <BookingForm
@@ -154,11 +176,14 @@ export default async function PublicReservationsPage({ params, searchParams }: {
               waitlist={{ times: waitShift.slots.map((x) => x.time) }}
               reviewRequest={reviewRequestActive(config)}
               whatsappReminder={whatsappReminder}
+              privacy={privacy}
             />
           ) : (
             <>
               <form method="get" action={base} className="flex flex-col gap-6" aria-label={t.step1}>
-                {embed ? <input type="hidden" name="embed" value="1" /> : null}
+                {Object.entries(keep).map(([name, value]) => (
+                  <input key={name} type="hidden" name={name} value={value} />
+                ))}
                 <fieldset className="flex flex-col gap-3">
                   <legend className="mb-3 text-[1.25rem] font-[750]">{t.people}</legend>
                   <div className="flex flex-wrap gap-2">
@@ -210,7 +235,7 @@ export default async function PublicReservationsPage({ params, searchParams }: {
                         </a>
                       ) : null}
                       {whatsappHref ? (
-                        <a href={whatsappHref} className="btn" aria-label={t.whatsapp}>
+                        <a href={whatsappHref} className="btn" aria-label={t.whatsapp} {...external}>
                           WhatsApp
                         </a>
                       ) : null}
@@ -226,7 +251,9 @@ export default async function PublicReservationsPage({ params, searchParams }: {
                 {time && slot && !slot.available ? <p className="rounded-xl border-2 border-tomato bg-tomato-soft p-3 text-tomato-ink">{t.slotFull}</p> : null}
                 {availability?.status === "ok" && partySize && pickedDay ? (
                   <form method="get" action={base} className="flex flex-col gap-5">
-                    {embed ? <input type="hidden" name="embed" value="1" /> : null}
+                    {Object.entries(keep).map(([name, value]) => (
+                      <input key={name} type="hidden" name={name} value={value} />
+                    ))}
                     <input type="hidden" name="personas" value={partySize} />
                     <input type="hidden" name="dia" value={pickedDay} />
                     <h2 className="text-[1.25rem] font-[750]">
@@ -262,7 +289,7 @@ export default async function PublicReservationsPage({ params, searchParams }: {
           {whatsappHref && !largeGroup ? (
             <p className="text-center">
               {t.whatsappShort}{" "}
-              <a href={whatsappHref} className="link" aria-label={t.whatsapp}>
+              <a href={whatsappHref} className="link" aria-label={t.whatsapp} {...external}>
                 WhatsApp
               </a>
             </p>

@@ -127,15 +127,35 @@ export async function saveCustomerNotes(tenantId: string, id: string, notes: str
   return updated.count > 0;
 }
 
+/** Quién pidió anonimizar: el local desde su ficha (RES-13) o el superadmin a petición del comensal (PLT-10). */
+export interface AnonymizeAudit {
+  by: "venue" | "superadmin";
+  /** De dónde viene la petición (solo superadmin), sin datos personales. */
+  reference?: string;
+}
+
+/** Acción de la auditoría (AuditLog) de un comensal anonimizado (PLT-10). */
+export const CUSTOMER_ANONYMIZED_AUDIT = "customer.anonymized";
+
 /**
- * RES-13 (RGPD): vacía nombre, teléfono, email, notas y datos de salud y conserva las reservas para
- * las estadísticas. También se vacían los comentarios que escribió en sus reservas, porque son
- * texto libre suyo (pueden llevar una alergia o un nombre). No se puede deshacer.
+ * RES-13 y PLT-10 (RGPD): vacía nombre, teléfono, email, notas y datos de salud y conserva las
+ * reservas para las estadísticas. También se vacían los comentarios que escribió en sus reservas,
+ * porque son texto libre suyo (pueden llevar una alergia o un nombre). Queda en la auditoría, sin
+ * datos personales. No se puede deshacer.
  */
-export async function anonymizeCustomer(tenantId: string, actorUserId: string, id: string, now = new Date()): Promise<boolean> {
+export async function anonymizeCustomer(
+  tenantId: string,
+  actorUserId: string,
+  id: string,
+  now = new Date(),
+  audit: AnonymizeAudit = { by: "venue" },
+): Promise<boolean> {
   return getTenantDb(tenantId).$tenantTransaction(async (tx) => {
     const updated = await tx.customer.updateMany({ where: { id, anonymizedAt: null }, data: { ...ANONYMIZED_CUSTOMER, anonymizedAt: now } });
     if (updated.count === 0) return false;
+    await tx.auditLog.create({
+      data: { tenantId, actorUserId, action: CUSTOMER_ANONYMIZED_AUDIT, data: { customerId: id, by: audit.by, ...(audit.reference ? { reference: audit.reference } : {}) } },
+    });
     const reservations = await tx.reservation.findMany({ where: { customerId: id }, select: { id: true } });
     await tx.reservation.updateMany({ where: { customerId: id }, data: { customerComment: null } });
     if (reservations.length) {

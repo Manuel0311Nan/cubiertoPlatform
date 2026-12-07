@@ -1,4 +1,5 @@
 import { es } from "@/i18n/es";
+import { adminPrivacy } from "@/i18n/es-rgpd";
 import { signOutAction } from "@/modules/identity/actions";
 import { requireSuperadmin } from "@/modules/identity/session";
 import { AdminNavLink } from "@/ui/admin/admin-nav-link";
@@ -26,6 +27,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             </li>
             <li>
               <AdminNavLink href="/admin/ia">{t.nav.ai}</AdminNavLink>
+            </li>
+            <li>
+              <AdminNavLink href="/admin/rgpd">{adminPrivacy.nav}</AdminNavLink>
             </li>
           </ul>
         </nav>
