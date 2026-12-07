@@ -177,7 +177,7 @@ Como comensal quiero ver qué horas quedan libres para mi grupo.
 
 ### RES-02 · Reservar
 Como comensal quiero reservar en menos de un minuto.
-- Datos: nombre, teléfono (obligatorio, validado a E.164 con prefijo +34 por defecto), email (obligatorio para recibir confirmación), comentario opcional, casilla de privacidad obligatoria.
+- Datos: nombre, teléfono (obligatorio, validado a E.164 con prefijo +34 por defecto), email (obligatorio para recibir confirmación), comentario opcional, casilla de privacidad obligatoria. *7/12/2026 (PLT-10):* junto a la casilla, la información básica (quién trata los datos, para qué, cómo ejercer los derechos) y el enlace a la política de privacidad del local, `/r/<slug>/privacidad`. Textos pendientes del abogado.
 - Al confirmar se vuelve a comprobar la disponibilidad **dentro de la transacción** (RES-12). Si el hueco se llenó entre medias: mensaje "Esa hora acaba de completarse" + huecos alternativos cercanos.
 - Se crea o reutiliza el `Customer` por `(tenantId, phone)`.
 - Resultado: pantalla con código de reserva, resumen y "Añadir al calendario" (archivo `.ics`).
@@ -210,6 +210,7 @@ Como comensal quiero reservar en menos de un minuto.
 - Snippet: `<script src="https://app.<PLATFORM_DOMAIN>/embed.js" data-restaurant="<slug>" async></script>` que inserta un iframe a `app.<PLATFORM_DOMAIN>/r/<slug>?embed=1`.
 - El iframe ajusta su altura al contenido (`postMessage`) y hereda el color de marca.
 - Funciona en la web de la plataforma (`SITE`) y en webs externas del cliente.
+- *Hecho el 7/12/2026:* `embed.js` inserta el iframe justo detrás de cada `<script data-restaurant>` (varios por página) y solo acepta la altura que manda su propio iframe desde `app.<PLATFORM_DOMAIN>`. El color de marca va en el snippet (`data-color="#rrggbb"`, opcional) porque la plataforma aún no guarda colores por local (`01-webs.md` §9): pinta el botón principal con tinta o blanco según el contraste, y el contorno de foco solo si se distingue del fondo. Sin JavaScript, el snippet lleva un enlace normal (`<noscript>`). Las reservas entran con `source = WIDGET`. El código está en Ajustes → Reservas → "Reservas dentro de tu web". Solo `/r/*` (y la carta) se dejan embeber: el panel, el superadmin y la entrada mandan `frame-ancestors 'none'`.
 
 ### RES-08 · Vista del día (sala)
 Como STAFF quiero ver todas las reservas del día y gestionarlas durante el servicio.

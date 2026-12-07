@@ -1,6 +1,6 @@
 # Progreso de la plataforma
 
-**Última actualización:** 7/12/2026 (ola 3: plano sobre una foto del local, RES-21; recordatorio por WhatsApp y enlace de reservas para Google)
+**Última actualización:** 7/12/2026 (ola 4: widget de reservas, RES-07, y RGPD, PLT-10)
 
 Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se han tomado por el camino. Se actualiza en cada PR que añada o cambie funcionalidad (CLAUDE.md §9).
 
@@ -252,6 +252,14 @@ RES-12 (sin overbooking) primero; después reservar desde la web y el widget, em
 - **Sin cambios de esquema** (las columnas estaban en la migración de reservas) ni dependencias nuevas. 20 tests nuevos (incluido aislamiento del cupo entre locales).
 - Código: `modules/reservations/{domain,application}/whatsapp.ts`, `notifications/domain/whatsapp.ts`, `notifications/infra/whatsapp-sender.ts`, `notifications/application/handlers/whatsapp.ts`, `app/api/webhooks/n8n`, `ui/forms/copy-button.tsx`.
 
+#### Widget de reservas para la web del local · RES-07 (7/12/2026, rama `feat/plt-10-rgpd`)
+- **`app.<dominio>/embed.js`:** por cada `<script data-restaurant="<slug>">` de la página mete un iframe a `/r/<slug>?embed=1` justo detrás (varios por página). La página embebida manda su altura con `postMessage` en cada cambio (`ResizeObserver`) y el script solo la acepta si viene de la plataforma y de su propio iframe (entre 320 y 6000 px). ES5, sin dependencias, cacheado una hora.
+- **Color de marca:** `data-color="#rrggbb"` en el snippet (opcional). Pinta el botón principal con texto en tinta o blanco según el contraste; el contorno de foco solo toma el color si se ve sobre el fondo. Va en la dirección del iframe (`color=`) y se arrastra en cada paso, como `embed=1`.
+- **Dentro del iframe:** sin `min-h-dvh`, WhatsApp se abre en otra pestaña y las reservas entran con `source = WIDGET` (ya estaba).
+- **Ajustes → Reservas → "Reservas dentro de tu web":** el código con un `<noscript>` que enlaza a la página de reservas y "Copiar código".
+- **Clickjacking:** `/panel`, `/admin`, `/entrar` e `/invitacion` mandan `frame-ancestors 'none'` y `X-Frame-Options: DENY`; reservas y carta se pueden embeber.
+- Código: `modules/reservations/domain/widget.ts`, `ui/embed-resizer.tsx`, `app/embed.js/route.ts`. 6 tests.
+
 ## Antes del piloto · en curso
 
 ### Hecho
@@ -271,8 +279,18 @@ Todo en modo de prueba de Stripe. Pasar a real depende de Manuel: cuenta, gestor
 - Al abrirla instalada: sin sesión, la entrada; con sesión, "Hoy" del local activo (lo que ya hacía `/panel`).
 - **Sin conexión:** `public/sw.js` (se registra en producción y previews, no en `pnpm dev`) solo atiende navegaciones: va a la red y, si falla, enseña `public/sin-conexion.html` ("Sin conexión", Reintentar, se recarga sola al volver la red). No guarda páginas ni datos; si se cambia, subir `VERSION`.
 
+#### RGPD de comensales y usuarios · PLT-10 (7/12/2026, rama `feat/plt-10-rgpd`)
+Los textos legales son un borrador **pendiente del abogado**; lo que falta va entre corchetes y se ve así en la página.
+- **Superadmin → RGPD** (`/admin/rgpd`): buscar por email o teléfono en todos los locales (por Server Action: el dato no va en la dirección). Por comensal, "Descargar datos" (JSON) y "Anonimizar" con referencia de la petición obligatoria; por usuario del panel, "Descargar datos". Lista de locales dados de baja con la fecha en que se anonimizan o se anonimizaron.
+- **Auditoría** sin emails ni teléfonos: `gdpr.customer_exported`, `gdpr.user_exported`, `customer.anonymized` (también al anonimizar desde la ficha del local, RES-13) y `gdpr.tenant_anonymized`.
+- **Locales dados de baja:** todos los módulos en `CANCELED` y 90 días desde el último cambio → el cron diario anonimiza comensales, comentarios y notas de las reservas, emails de las invitaciones y su rastro en auditoría y outbox. Una vez por baja.
+- **Comensal:** información básica junto a la casilla de privacidad del formulario y política del local en `/r/<slug>/privacidad` (no indexada; solo los usos que el local tiene activos).
+- **Contrato de encargo:** índice en `anexos/encargo-tratamiento.md`, sin texto.
+- Sin migración ni dependencias nuevas. 14 tests nuevos (aislamiento entre locales incluido) y la auditoría comprobada en el test de RES-13.
+- Código: `modules/privacy/`, `app/(admin)/admin/rgpd`, `app/(public)/r/[slug]/privacidad`, `i18n/es-rgpd.ts`.
+
 ### Pendiente
-RGPD (PLT-10), resto del superadmin (PLT-09: búsqueda, impersonación), panel instalable (PLT-12), BILL-04 a BILL-06 (añadir y quitar módulos desde el panel, pack automático, bajas de un módulo), BILL-11 sobre una suscripción viva, BILL-13 (Veri\*factu) y los efectos de `SUSPENDED` que pide 00-plataforma §6 (503 del módulo en lo público y panel en solo lectura: hoy el módulo suspendido simplemente desaparece, como uno no contratado).
+Textos legales de PLT-10 (abogado), resto del superadmin (PLT-09: búsqueda, impersonación), panel instalable (PLT-12), BILL-04 a BILL-06 (añadir y quitar módulos desde el panel, pack automático, bajas de un módulo), BILL-11 sobre una suscripción viva, BILL-13 (Veri\*factu) y los efectos de `SUSPENDED` que pide 00-plataforma §6 (503 del módulo en lo público y panel en solo lectura: hoy el módulo suspendido simplemente desaparece, como uno no contratado).
 
 ## F1 · Webs · pendiente
 "Mi web" en el panel con estado y visitas (WEB-15), plantilla Astro, API pública (WEB-13), ficha de la web en el superadmin (WEB-14) y formulario de contacto (FORM-*).
@@ -327,6 +345,9 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 | 5/12 | El portal se busca por metadatos (`cubierto_portal_v1`) en vez de `STRIPE_PORTAL_CONFIGURATION_ID` | Lo crea el seed: una variable menos y vale igual en prueba y en real |
 | 7/12 | Primera versión del plano: sobre una foto del local (RES-21), con editor en SVG y sin Konva | El dueño reconoce su sala a la primera y no hace falta dibujar barra ni paredes; mover, girar y cambiar el tamaño con botones no necesita Konva. El editor completo de RES-16 queda para después |
 | 7/12 | Borrar una zona del plano es un borrado lógico y deja sus mesas en "Sin colocar" | CLAUDE.md §11; una mesa no se borra nunca (QR impresos) |
+| 7/12 | El color de marca del widget va en el snippet (`data-color`), no en la base de datos | Aún no está decidido dónde se guardan los colores de cada local; el snippet lo pega quien hace la web y ya sabe el color |
+| 7/12 | Un local está "dado de baja" cuando todos sus módulos están en `CANCELED`; los 90 días cuentan desde el último | Sin columna nueva: `TenantModule.updatedAt` solo cambia cuando cambia el estado. Un módulo en cortesía o suspendido no es baja |
+| 7/12 | La búsqueda RGPD va por Server Action y no por la dirección | El email o el teléfono de quien pide sus datos no queda en el historial ni en los logs de Vercel |
 | 7/12 | "Reservada" como cuarto estado de la mesa en la sala: tiene una reserva más tarde en el turno | Con la vista por turno, el personal quiere saber qué mesas no puede dar a un walk-in aunque ahora estén libres |
 
 ## Decisiones pendientes que afectan a lo construido
@@ -336,7 +357,8 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 - Resend en las previews: clave aparte o sin envío.
 - Recordatorios de reservas: el día anterior a la hora del turno, o el mismo día (RES-05).
 - IA: si va incluida en los módulos o se vende aparte, y si el local ve su consumo (04-ia.md §8).
-- Colores y logo de cada local en su carta (y después en reservas): dónde se fijan. De momento, un tema cálido común (`diseno/README.md` §2).
+- Colores y logo de cada local en su carta (y después en reservas): dónde se fijan. De momento, un tema cálido común (`diseno/README.md` §2); el widget de reservas lo toma del snippet (`data-color`).
+- Textos legales de PLT-10 (política de privacidad de reservas, información del formulario, contrato de encargo) y si se guardan razón social y NIF del local.
 
 ## Infraestructura y operación
 - **Vercel** (Hobby): proyecto de la plataforma con `app.cubierto.site`. Variables necesarias: base de datos, Better Auth, `PLATFORM_DOMAIN`, `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET` (Vercel Cron lo manda a `/api/cron/daily` cada día a las 8:00 UTC). Opcional: `RESERVATION_LINK_SECRET` para firmar los enlaces de cancelar y de baja; sin ella se usa `BETTER_AUTH_SECRET`, y cambiar cualquiera de las dos invalida los enlaces ya enviados. Para la IA (opcional hasta F2): `ANTHROPIC_API_KEY` y `AI_GLOBAL_BUDGET_EUR`, solo en producción; las previews usan siempre el proveedor simulado.

@@ -109,6 +109,7 @@ Lista de partida; se completa en cada PR que añada una.
 | 16/11/2026 | WhatsApp en el MVP: solo el enlace "Reservar por WhatsApp" (RES-18) | `modulos/03-reservas.md` |
 | 4/12/2026 | Entran en el MVP, a partir de la comparativa con Qamarero y Kiwwix: crear la carta desde una foto o un PDF (MENU-11), email de reseña en Google (RES-19), confirmación y recordatorio por WhatsApp por la API de Meta y n8n (RES-20, sustituye a la decisión del 16/11 para los avisos), botón de reservar en la ficha de Google (paso del alta) y calculadora de precio en la web comercial. Además: por WhatsApp solo el recordatorio, 300 al mes incluidos; la importación de la carta no cuenta en el presupuesto de IA del local | `modulos/02-carta-qr.md`, `modulos/03-reservas.md` |
 | 7/12/2026 | La primera versión del plano de sala es el plano sobre una foto del local (RES-21): el dueño sube una foto por zona y coloca sus mesas encima; en Sala se ven libres, reservadas, por llegar u ocupadas por turno y hora. El editor completo (cuadrícula, barra, plantillas: RES-16) queda para después | `modulos/03-reservas.md` |
+| 7/12/2026 | RGPD (PLT-10): exportar y anonimizar a petición desde el superadmin, anonimización automática a los 90 días de la baja de todos los módulos y política de privacidad de las reservas por local. Widget de reservas (RES-07) con el color de marca en el snippet. Textos legales pendientes del abogado | `modulos/00-plataforma.md` PLT-10, `modulos/03-reservas.md` RES-07 |
 | 16/11/2026 | Web comercial y plataforma en proyectos y despliegues separados, mismo monorepo cuando arranque F0 | `02-arquitectura.md` §1 y §8 |
 | 16/11/2026 | `PLATFORM_DOMAIN = cubierto.site`; panel en `app.cubierto.site` | `02-arquitectura.md` §4 |
 | 16/11/2026 | Un solo panel; desde la web del local, `/panel` redirige y hay enlace "Acceso del equipo" en el pie | PLT-11, `02-arquitectura.md` §5 |
@@ -170,6 +171,7 @@ Las que condicionan el arranque o algo que luego cuesta cambiar. El resto está 
 - [ ] ¿Se piden alergias en el formulario público de reservas? Implica datos de salud. (`modulos/03-reservas.md`)
 - [ ] Recordatorio: ¿24 h antes o a una hora fija del día anterior? (`modulos/03-reservas.md`)
 - [ ] Email de reseña (RES-19): validar con el abogado el borrador legal. (`modulos/03-reservas.md`)
+- [ ] RGPD (PLT-10): política de privacidad de las reservas, información del formulario y contrato de encargo, con el abogado. (`modulos/00-plataforma.md`)
 
 ## 9. Orden de construcción
 

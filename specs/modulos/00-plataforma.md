@@ -333,6 +333,12 @@ Cuándo cambiarlo, en este orden:
 - Borrado/anonimización de un comensal a petición, registrado en auditoría.
 - Los datos de un tenant cancelado se anonimizan a los 90 días (proceso programado).
 - Plantillas de contrato de encargo de tratamiento (la plataforma trata datos de los comensales por cuenta del restaurante) — **pendiente de texto legal**.
+- *Hecho el 7/12/2026* (rama `feat/plt-10-rgpd`):
+  - **Superadmin → RGPD** (`/admin/rgpd`): busca por email o teléfono (las últimas 9 cifras) en todos los locales, por Server Action para que el dato no quede en la dirección ni en los logs. Por comensal: "Descargar datos" (JSON con su ficha, notas, alergias, consentimientos y sus reservas con historial; sin el hash del token de cancelar) y "Anonimizar" con una referencia de la petición obligatoria y sin datos personales. Por usuario del panel: "Descargar datos" (cuenta, locales, invitaciones, sesiones sin tokens y su actividad en la auditoría).
+  - **Auditoría:** `gdpr.customer_exported`, `gdpr.user_exported`, `customer.anonymized` (también desde la ficha del local, RES-13, con `by: "venue"` o `"superadmin"` y la referencia) y `gdpr.tenant_anonymized`. Ninguna guarda emails ni teléfonos.
+  - **Local dado de baja:** cuando todos sus módulos están en `CANCELED`, a los 90 días del último cambio (`TenantModule.updatedAt`) el cron diario anonimiza sus comensales, el texto libre de sus reservas, los emails de las invitaciones y su rastro en la auditoría y el outbox ya enviado. Una vez por baja; si se reactiva, el plazo vuelve a empezar. Se conservan reservas sin datos, carta, local y facturación. Las cuentas de usuario no se tocan (pueden tener otros locales).
+  - **Comensal:** información básica junto a la casilla del formulario de reservas y política de privacidad del local en `/r/<slug>/privacidad` (solo enseña los usos que el local tiene activos). Borrador: lo que falta va entre corchetes.
+  - **Contrato de encargo:** índice de lo que pide el art. 28.3 RGPD en `anexos/encargo-tratamiento.md`, sin texto. Lo redacta el abogado.
 
 ### PLT-11 · Acceso al panel desde la web del local
 Como dueño o empleado quiero llegar al panel desde la web de mi local sin recordar otra dirección.
@@ -367,6 +373,8 @@ Como encargado quiero tener el panel en la pantalla de inicio de la tablet de sa
 - [x] ~~Nombre comercial y `PLATFORM_DOMAIN`~~ Decidido el 16/11/2026: Cubierto, `cubierto.site` (pendiente la comprobación de marca en OEPM/EUIPO).
 - [x] ~~Dirección pública de carta y reservas~~ Decidido el 28/11/2026: `app.<PLATFORM_DOMAIN>/c/<slug>` y `app.<PLATFORM_DOMAIN>/r/<slug>`. `<slug>.<PLATFORM_DOMAIN>` queda para la página mínima del local o la redirección a su web (WEB-16).
 - [ ] Textos legales: condiciones del servicio, encargo de tratamiento, política de privacidad de la plataforma.
+- [ ] PLT-10, para el abogado: la política de privacidad de las reservas y la información básica del formulario (`apps/platform/src/i18n/es-rgpd.ts` y `es-reservas.ts`), con el plazo de conservación de los datos de reservas de un local activo, la lista de subencargados (Vercel, Neon, Resend, Meta si hay WhatsApp) y transferencias, y si hace falta la razón social y el NIF del local (hoy la plataforma no los guarda: sería un campo nuevo en `Venue`).
+- [ ] PLT-10: ¿se anonimizan también las cuentas de usuario de un local dado de baja que no tienen otro local? Hoy no se tocan.
 - [ ] ¿Periodo de prueba gratuito? ¿De cuántos días y para qué módulos?
 - [ ] ¿Precio anual con descuento desde el MVP o más adelante?
 - [ ] Impago del módulo `SITE`: la web es un despliegue aparte y no se apaga sola. ¿Se pausa a mano su proyecto de Vercel, se muestra un aviso o se deja la web y solo se corta el mantenimiento?
