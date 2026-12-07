@@ -6,13 +6,23 @@ import { adminModuleOverrideAction, adminRenewCheckoutAction, adminStartCheckout
 import { getTenantBillingAdmin } from "@/modules/billing/application/admin";
 import { isBillingEnabled } from "@/modules/billing/application/deps";
 import { formatEuros } from "@/modules/billing/domain/amounts";
+import { appBaseUrl } from "@/modules/menu/infra/app-url";
+import { getWebsiteAdmin } from "@/modules/sites/application/venue-site";
+import { WebsiteAdminCard } from "@/modules/sites/ui/website-admin-card";
 import { Alert } from "@/ui/forms/field-error";
 import { SubmitButton } from "@/ui/forms/submit-button";
 
 const t = es.billing.admin.detail;
 
 type Params = Promise<{ tenantId: string }>;
-type Search = Promise<{ alta?: string; pago?: string; error?: string; modulo?: string; m?: string }>;
+type Search = Promise<{ alta?: string; pago?: string; error?: string; modulo?: string; m?: string; web?: string }>;
+
+/** `<slug>.<PLATFORM_DOMAIN>` con el mismo protocolo y puerto que `app.` (en local, `<slug>.localhost:3000`). */
+function venueSiteUrl(slug: string): string {
+  const url = new URL(appBaseUrl());
+  url.hostname = url.hostname.replace(/^app\./, `${slug}.`);
+  return url.origin;
+}
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { tenantId } = await params;
@@ -39,6 +49,7 @@ export default async function TenantDetailPage({ params, searchParams }: { param
   const data = await getTenantBillingAdmin(tenantId);
   if (!data) notFound();
   const { tenant, subscription, pendingCheckout } = data;
+  const website = await getWebsiteAdmin(tenant.id);
   const billingEnabled = isBillingEnabled();
 
   return (
@@ -154,6 +165,8 @@ export default async function TenantDetailPage({ params, searchParams }: { param
           </form>
         </section>
       ) : null}
+
+      <WebsiteAdminCard tenantId={tenant.id} website={website} siteUrl={venueSiteUrl(tenant.slug)} result={query.web} />
 
       <section aria-labelledby="modules-title" className="flex flex-col gap-3">
         <h2 id="modules-title" className="text-[1.5rem] font-[750] tracking-[-0.02em]">

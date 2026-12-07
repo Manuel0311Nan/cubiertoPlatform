@@ -54,9 +54,24 @@ describe("00-plataforma §5 · middleware", () => {
     }
   });
 
-  test("WEB-16 aún no está: la web mínima de un local da la 404 genérica", () => {
+  test("WEB-16: la raíz de <slug>.<dominio> se reescribe a la página mínima de ese local", () => {
     const response = run("https://casa-brezo.cubierto.site/");
+    expect(response.status).toBe(200);
+    expect(new URL(rewrittenTo(response)!).pathname).toBe("/sitio-local/casa-brezo");
+  });
+
+  test("WEB-16: el resto de rutas de <slug>.<dominio> da la 404 genérica", () => {
+    for (const path of ["/carta", "/sitio-local/otro-local", "/favicon.png"]) {
+      const response = run(`https://casa-brezo.cubierto.site${path}`);
+      expect(response.status, path).toBe(404);
+      expect(new URL(rewrittenTo(response)!).pathname, path).toBe("/__no-encontrado");
+    }
+  });
+
+  test("WEB-16: la ruta interna de la página mínima no se abre desde app.", () => {
+    const response = run("https://app.cubierto.site/sitio-local/casa-brezo");
     expect(response.status).toBe(404);
+    expect(new URL(rewrittenTo(response)!).pathname).toBe("/__no-encontrado");
   });
 
   test("manda x-forwarded-host: el render interno tras el redirect de una Server Action llega a localhost", () => {
