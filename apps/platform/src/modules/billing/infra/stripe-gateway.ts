@@ -1,6 +1,7 @@
 import type Stripe from "stripe";
 import { BillingGatewayError, type BillingGateway } from "../application/gateway";
 import { PORTAL_CONFIGURATION_KEY, VAT_RATE, type LookupKey } from "../domain/catalog";
+import { subscriptionItemChanges } from "../domain/item-changes";
 import type {
   CheckoutSessionSnapshot,
   CustomerSnapshot,
@@ -18,6 +19,8 @@ import { getStripe } from "./stripe-client";
  */
 
 const CACHE_MS = 10 * 60 * 1000;
+/** Lo que necesita `subscriptionSnapshot` (forma de pago y cupón). */
+const SUBSCRIPTION_EXPAND = ["default_payment_method", "discounts.source.coupon"];
 const cache = new Map<string, { value: unknown; until: number }>();
 
 async function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
@@ -201,7 +204,7 @@ export function createStripeGateway(stripe: Stripe = getStripe()): BillingGatewa
     getSubscription: (id) =>
       wrap("leer suscripción", async () =>
         subscriptionSnapshot(
-          await stripe.subscriptions.retrieve(id, { expand: ["default_payment_method", "discounts.source.coupon"] }),
+          await stripe.subscriptions.retrieve(id, { expand: SUBSCRIPTION_EXPAND }),
         ),
       ),
 
@@ -225,5 +228,31 @@ export function createStripeGateway(stripe: Stripe = getStripe()): BillingGatewa
           paymentStatus: session.payment_status,
         } satisfies CheckoutSessionSnapshot;
       }),
+
+    updateSubscriptionItems: (input, idempotencyKey) =>
+      wrap("cambiar módulos", async () => {
+        const changes = subscriptionItemChanges(input.current, input.targetKeys);
+        const [prices, vat] = await Promise.all([priceIds(stripe, changes.add), vatRateId(stripe)]);
+        const subscription = await stripe.subscriptions.update(
+          input.subscriptionId,
+          {
+            items: [
+              ...changes.remove.map((id) => ({ id, deleted: true })),
+              ...changes.add.map((key) => ({ price: prices.get(key) as string, quantity: 1, tax_rates: [vat] })),
+            ],
+            proration_behavior: input.prorate ? "create_prorations" : "none",
+            expand: SUBSCRIPTION_EXPAND,
+          },
+          { idempotencyKey },
+        );
+        return subscriptionSnapshot(subscription);
+      }),
+
+    setCancelAtPeriodEnd: (subscriptionId, cancel, idempotencyKey) =>
+      wrap(cancel ? "programar la baja" : "deshacer la baja", async () =>
+        subscriptionSnapshot(
+          await stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: cancel, expand: SUBSCRIPTION_EXPAND }, { idempotencyKey }),
+        ),
+      ),
   };
 }

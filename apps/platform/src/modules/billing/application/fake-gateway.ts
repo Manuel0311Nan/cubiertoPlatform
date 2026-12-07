@@ -1,4 +1,7 @@
 import type { CheckoutSessionSnapshot, CustomerSnapshot, InvoiceSnapshot, SubscriptionSnapshot } from "../domain/snapshots";
+import type { MonthlyLookupKey } from "../domain/catalog";
+import { itemsAfterChanges } from "../domain/item-changes";
+import type { SubscriptionItemSnapshot } from "../domain/snapshots";
 import type { BillingGateway } from "./gateway";
 
 /**
@@ -13,6 +16,9 @@ export class FakeBillingGateway implements BillingGateway {
   expired: string[] = [];
   idempotencyKeys: string[] = [];
   failNextCheckout = false;
+  failNextUpdate = false;
+  /** Cambios de items pedidos, en orden: para comprobar prorrateo y claves de idempotencia. */
+  itemUpdates: { subscriptionId: string; targetKeys: MonthlyLookupKey[]; prorate: boolean; idempotencyKey: string }[] = [];
   private n = 0;
 
   private next(prefix: string): string {
@@ -108,5 +114,30 @@ export class FakeBillingGateway implements BillingGateway {
       ...invoice,
     });
     return { subscriptionId, invoiceId, customerId: session.customerId };
+  }
+
+  async updateSubscriptionItems(
+    input: { subscriptionId: string; current: readonly SubscriptionItemSnapshot[]; targetKeys: readonly MonthlyLookupKey[]; prorate: boolean },
+    idempotencyKey: string,
+  ) {
+    this.idempotencyKeys.push(idempotencyKey);
+    if (this.failNextUpdate) {
+      this.failNextUpdate = false;
+      throw new Error("Stripe caído");
+    }
+    const subscription = this.subscriptions.get(input.subscriptionId);
+    if (!subscription) throw new Error(`No such subscription ${input.subscriptionId}`);
+    this.itemUpdates.push({ subscriptionId: input.subscriptionId, targetKeys: [...input.targetKeys], prorate: input.prorate, idempotencyKey });
+    // Como Stripe: parte de los items que tiene de verdad, no de los que cree quien llama.
+    subscription.items = itemsAfterChanges(subscription.items, input.targetKeys, (key) => this.next(`si_${key}`));
+    return structuredClone(subscription);
+  }
+
+  async setCancelAtPeriodEnd(subscriptionId: string, cancel: boolean, idempotencyKey: string) {
+    this.idempotencyKeys.push(idempotencyKey);
+    const subscription = this.subscriptions.get(subscriptionId);
+    if (!subscription) throw new Error(`No such subscription ${subscriptionId}`);
+    subscription.cancelAtPeriodEnd = cancel;
+    return structuredClone(subscription);
   }
 }

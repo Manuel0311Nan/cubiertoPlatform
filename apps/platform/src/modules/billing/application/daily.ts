@@ -2,9 +2,9 @@ import { getSystemDb, getTenantDb, type Prisma } from "@cubierto/db";
 import { dispatchOutboxEvent } from "@/modules/notifications/application/outbox";
 import { reportException } from "@/observability/report";
 import { BILLING_ADMIN_ALERT_EVENT, type BillingAdminAlertPayload } from "../domain/events";
-import { billedModules, moduleStatusFor, PAST_DUE_GRACE_DAYS } from "../domain/state";
+import { moduleStatusFor, PAST_DUE_GRACE_DAYS } from "../domain/state";
 import type { SubscriptionItemSnapshot } from "../domain/snapshots";
-import { syncModules } from "./sync";
+import { modulesInUse, syncModules } from "./sync";
 
 /**
  * BILL-09 · Tarea diaria: un local con la suscripción sin pagar desde hace más de 14 días pasa sus
@@ -30,7 +30,7 @@ export async function runBillingDailyTasks(now: Date = new Date()): Promise<{ su
         if (!subscription) return null;
         const items = subscription.items as unknown as SubscriptionItemSnapshot[];
         const target = moduleStatusFor(subscription.stripeStatus, subscription.pastDueSince, now);
-        const changes = await syncModules(tx, tenantId, billedModules(items), target);
+        const changes = await syncModules(tx, tenantId, await modulesInUse(tx, items, now), target);
         if (!changes.some((change) => change.status === "SUSPENDED")) return null;
         const event = await tx.outboxEvent.create({
           data: {

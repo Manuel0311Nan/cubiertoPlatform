@@ -1,6 +1,7 @@
 import { Prisma, type TenantTransaction } from "@cubierto/db";
 import type { ModuleKeyValue } from "@/modules/tenancy/domain/modules";
-import type { InvoiceSnapshot, SubscriptionSnapshot } from "../domain/snapshots";
+import { currentModules, type PendingRemoval } from "../domain/changes";
+import type { InvoiceSnapshot, SubscriptionItemSnapshot, SubscriptionSnapshot } from "../domain/snapshots";
 import {
   billedModules,
   isLiveSubscriptionStatus,
@@ -55,8 +56,31 @@ export async function applySubscriptionSnapshot(
   };
   await tx.subscription.upsert({ where: { tenantId }, create: { tenantId, ...data }, update: data });
 
-  const changes = await syncModules(tx, tenantId, billedModules(snapshot.items), moduleStatusFor(snapshot.status, pastDueSince, now));
+  const billed = await modulesInUse(tx, snapshot.items, now);
+  const changes = await syncModules(tx, tenantId, billed, moduleStatusFor(snapshot.status, pastDueSince, now));
   return { skipped: false, changes };
+}
+
+/** Bajas programadas sin deshacer del local (BILL-06). */
+export async function pendingRemovals(tx: TenantTransaction): Promise<PendingRemoval[]> {
+  const rows = await tx.pendingModuleChange.findMany({
+    where: { action: "remove", canceledAt: null },
+    orderBy: { effectiveAt: "asc" },
+    select: { module: true, effectiveAt: true, appliedAt: true },
+  });
+  return rows.map((row) => ({ module: row.module, effectiveAt: row.effectiveAt, applied: row.appliedAt !== null }));
+}
+
+/**
+ * Módulos que el local tiene pagados ahora: los items de la suscripción y los que ya se quitaron en
+ * Stripe con una baja que aún no ha llegado a su fecha (BILL-06: hasta la fecha, todo funciona).
+ */
+export async function modulesInUse(
+  tx: TenantTransaction,
+  items: readonly Pick<SubscriptionItemSnapshot, "lookupKey">[],
+  now: Date,
+): Promise<ModuleKeyValue[]> {
+  return currentModules({ stripeModules: billedModules(items), pending: await pendingRemovals(tx) }, now);
 }
 
 /** Deja los módulos que paga la suscripción en `target` y los que ya no paga en CANCELED. */

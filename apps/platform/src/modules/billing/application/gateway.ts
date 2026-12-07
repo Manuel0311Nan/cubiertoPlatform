@@ -1,8 +1,10 @@
+import type { MonthlyLookupKey } from "../domain/catalog";
 import type { CheckoutPlan } from "../domain/plan";
 import type {
   CheckoutSessionSnapshot,
   CustomerSnapshot,
   InvoiceSnapshot,
+  SubscriptionItemSnapshot,
   SubscriptionSnapshot,
 } from "../domain/snapshots";
 
@@ -34,6 +36,17 @@ export interface BillingGateway {
   getInvoice(id: string): Promise<InvoiceSnapshot>;
   getCustomer(id: string): Promise<CustomerSnapshot | null>;
   getCheckoutSession(id: string): Promise<CheckoutSessionSnapshot>;
+  /**
+   * BILL-04 a BILL-06: deja la suscripción con exactamente `targetKeys` como cuotas mensuales.
+   * Quita los items que sobran y añade los que faltan con el IVA 21 %. `prorate`: añadir se
+   * prorratea en la próxima factura; quitar a final de periodo va sin prorrateo. Devuelve el estado nuevo.
+   */
+  updateSubscriptionItems(
+    input: { subscriptionId: string; current: readonly SubscriptionItemSnapshot[]; targetKeys: readonly MonthlyLookupKey[]; prorate: boolean },
+    idempotencyKey: string,
+  ): Promise<SubscriptionSnapshot>;
+  /** BILL-06: baja de todo al final del periodo (`true`) o deshacerla (`false`). */
+  setCancelAtPeriodEnd(subscriptionId: string, cancel: boolean, idempotencyKey: string): Promise<SubscriptionSnapshot>;
 }
 
 /** Fallo al hablar con Stripe (red, clave, parámetros). Quien llama da un mensaje claro y lo reporta. */
