@@ -289,8 +289,16 @@ Los textos legales son un borrador **pendiente del abogado**; lo que falta va en
 - Sin migración ni dependencias nuevas. 14 tests nuevos (aislamiento entre locales incluido) y la auditoría comprobada en el test de RES-13.
 - Código: `modules/privacy/`, `app/(admin)/admin/rgpd`, `app/(public)/r/[slug]/privacidad`, `i18n/es-rgpd.ts`.
 
+#### Añadir y quitar módulos, pack automático y bajas · BILL-04, 05 y 06 (rama `feat/bill-04-modulos`, 7/12/2026)
+
+- **Tus módulos (BILL-04):** en Ajustes → Plan y factura, cada módulo sale como "Incluido" (con "Quitar"), con su precio y "Añadir", "Funciona hasta el …" (con "Mantener") o "Incluido sin coste" (cortesía). Cada cambio pide confirmación en la misma página, con la cuota nueva, y funciona sin JavaScript. La web no se añade sola: se pide. Sin suscripción, "Añadir" lleva al Checkout del alta.
+- **Pack automático (BILL-05):** con tres módulos la suscripción tiene un único item `pack_monthly`; al quitar uno, pasa a los dos que quedan a precio suelto al final del periodo.
+- **Bajas (BILL-06):** `PendingModuleChange` con la fecha de fin del periodo. El cron diario (`runModuleChangeTasks` en `/api/cron/daily`, solo con Stripe configurado) las quita en Stripe sin prorrateo 48 h antes y deja el módulo en `CANCELED` pasada la fecha; hasta entonces funciona. Quitar el último módulo es la baja de todo (`cancel_at_period_end`), con "Seguir con mi plan" para deshacerla.
+- **Stripe:** dos llamadas nuevas en `BillingGateway` (`updateSubscriptionItems`, `setCancelAtPeriodEnd`), siempre fuera de transacción y con clave de idempotencia. Tests con el Stripe falso: 26 nuevos (`domain/changes.test.ts`, `application/changes.test.ts`), incluido el de aislamiento.
+- **Decisiones a confirmar:** ver 05-pagos §10 (web desde el panel, pack sin alta al añadir, bajas 48 h antes en Stripe). Pago anual aparcado. Veri\*factu: diseño en BILL-13 y aplazamiento al 6/10/2028 (RDL 43/2026, pendiente de convalidar).
+
 ### Pendiente
-Textos legales de PLT-10 (abogado), resto del superadmin (PLT-09: búsqueda, impersonación), panel instalable (PLT-12), BILL-04 a BILL-06 (añadir y quitar módulos desde el panel, pack automático, bajas de un módulo), BILL-11 sobre una suscripción viva, BILL-13 (Veri\*factu) y los efectos de `SUSPENDED` que pide 00-plataforma §6 (503 del módulo en lo público y panel en solo lectura: hoy el módulo suspendido simplemente desaparece, como uno no contratado).
+Textos legales de PLT-10 (abogado), resto del superadmin (PLT-09: búsqueda, impersonación), BILL-11 sobre una suscripción viva, BILL-12 completo, BILL-13 (Veri\*factu, diseño en 05-pagos) y los efectos de `SUSPENDED` que pide 00-plataforma §6 (503 del módulo en lo público y panel en solo lectura: hoy el módulo suspendido simplemente desaparece, como uno no contratado).
 
 ## F1 · Webs · pendiente
 "Mi web" en el panel con estado y visitas (WEB-15), plantilla Astro, API pública (WEB-13), ficha de la web en el superadmin (WEB-14) y formulario de contacto (FORM-*).

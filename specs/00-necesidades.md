@@ -53,7 +53,7 @@ Antes de contratar, comprobar el precio vigente de cada plan.
 | Neon | Base de datos PostgreSQL en Fráncfort, ramas por PR | Launch; Scale al tener clientes (SLA) | F0 | Hoy en plan gratuito. Subir a Launch antes del piloto |
 | Resend | Emails: entrada al panel, invitaciones, reservas | El que cubra el volumen | F0 | Pendiente. Verificar `cubierto.site` (SPF, DKIM) |
 | Stripe | Cuotas por módulo y pack, altas (web y pack, 499 € IVA incluido cada una), facturas | Sin cuota; comisión por cobro y por Billing | F0 (modo prueba) | Pendiente. Catálogo con `pnpm stripe:seed` (BILL-01) |
-| Programa de facturación Veri\*factu | Registrar las facturas (BILL-13) | — | Antes del 1/7/2027 | Por decidir con el gestor |
+| Programa de facturación Veri\*factu | Registrar las facturas (BILL-13) | — | Antes del 6/10/2028 (RDL 43/2026, pendiente de convalidar; antes 1/7/2027) | Por decidir con el gestor |
 | Sentry | Errores con `tenantId` | Gratuito al empezar | F0 | Integrado (27/11/2026); falta crear la cuenta y poner el DSN en Vercel |
 | Anthropic (API) | IA: traducción de la carta y tareas futuras | Pago por uso, con presupuesto | F2 (en F0, simulador) | Pendiente |
 | Almacén de imágenes | Fotos de carta y web | Cloudflare R2: gratis hasta 10 GB y sin coste por descarga | F2 (fotos de los platos) | **Decidido (29/11/2026): R2**, por ser compatible con S3: se puede seguir usando o mover a un almacén S3 propio si la plataforma pasa al VPS. En la base de datos se guarda la clave de cada foto, no la URL, y se sirven desde un subdominio propio (p. ej. `img.cubierto.site`). Falta crear la cuenta, el bucket y las claves |
@@ -138,6 +138,7 @@ Lista de partida; se completa en cada PR que añada una.
 | 28/11/2026 | Dirección pública de la carta: `app.cubierto.site/c/<slug>` (y `/r/<slug>` para reservas) | `modulos/00-plataforma.md` §10 |
 | 28/11/2026 | Un plato puede tener hasta 4 precios con etiqueta (copa / botella, ración / media) | `modulos/02-carta-qr.md` §5 |
 | 28/11/2026 | Se descarta ocultar los precios de la carta (MENU-09): la normativa los exige visibles | `modulos/02-carta-qr.md` MENU-09 |
+| 7/12/2026 | Sin pago anual por ahora | `modulos/05-pagos.md` §2 y §10 |
 
 ## 8. Decisiones pendientes
 
@@ -147,7 +148,7 @@ Las que condicionan el arranque o algo que luego cuesta cambiar. El resto está 
 - [ ] ¿El alta de la web suelta (499 €) incluye el primer mes, como la del pack? (`modulos/05-pagos.md`)
 - [ ] Retención de IRPF en las facturas, según el epígrafe. Gestor. (`modulos/05-pagos.md`)
 - [ ] ¿Periodo de prueba gratuito? ¿Cuánto y para qué módulos? (PLT)
-- [ ] ¿Precio anual con descuento desde el MVP? (PLT)
+- [x] ¿Precio anual con descuento desde el MVP? No, por ahora (7/12/2026)
 - [ ] IA: ¿incluida con presupuesto por local o como extra? (`modulos/04-ia.md`)
 - [ ] ¿Quién compra y renueva el dominio de cada local: el cliente o Cubierto? (`modulos/01-webs.md`)
 

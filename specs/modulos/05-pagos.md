@@ -1,6 +1,6 @@
 # 05 · Pagos y suscripciones (Stripe)
 
-**Estado:** Borrador v0.3 (5/12/2026: BILL-01, 02, 03, 07, 08, 09 y 10 construidos en modo prueba; antes, 19/11/2026: alta del pack con primer mes y oferta del piloto) · **Fase:** F0 (modo prueba) → modo real antes del piloto · **Depende de:** `00-plataforma.md` · **Owner:** Manuel
+**Estado:** Borrador v0.4 (7/12/2026: BILL-04, 05 y 06 construidos; pago anual aparcado; Veri\*factu preparado en el diseño. 5/12/2026: BILL-01, 02, 03, 07, 08, 09 y 10 construidos en modo prueba; antes, 19/11/2026: alta del pack con primer mes y oferta del piloto) · **Fase:** F0 (modo prueba) → modo real antes del piloto · **Depende de:** `00-plataforma.md` · **Owner:** Manuel
 
 Desarrolla el contexto `billing` de `00-plataforma.md` (§4 y §6, PLT-06 y PLT-07). Si algo de aquí contradice a la plataforma, manda esta spec y se corrige la otra en el mismo PR.
 
@@ -12,7 +12,7 @@ Cobrar a cada local sus cuotas mensuales y el primer pago del alta, sin tocar da
 
 **Incluye:** catálogo de productos y precios en Stripe, datos fiscales del cliente, alta con primer pago (cuota + alta) por Stripe Checkout, tarjeta y adeudo SEPA, IVA del 21 %, pack automático cuando hay tres módulos, añadir y quitar módulos, portal de cliente de Stripe, impagos con periodo de gracia, facturas en el panel, cupones del piloto y cortesías del superadmin, webhooks idempotentes.
 
-**Fuera de alcance MVP:** precio anual, pagos fuera de la zona euro, clientes de Canarias, Ceuta y Melilla (sin IVA peninsular) y de fuera de España, cobrar a los comensales (señales de reserva, pagos en mesa), facturación propia sin Stripe, Bizum, informes contables más allá de exportar facturas.
+**Fuera de alcance MVP:** precio anual (aparcado por Manuel el 7/12/2026), pagos fuera de la zona euro, clientes de Canarias, Ceuta y Melilla (sin IVA peninsular) y de fuera de España, cobrar a los comensales (señales de reserva, pagos en mesa), facturación propia sin Stripe, Bizum, informes contables más allá de exportar facturas.
 
 ## 3. Precios y catálogo
 
@@ -114,14 +114,17 @@ model BillingCheckout {                            // enlace de pago del alta (B
   @@index([tenantId, createdAt])
 }
 
-model PendingModuleChange {                        // bajas programadas al final del periodo (BILL-06, sin construir)
-  id        String   @id @default(cuid())
-  tenantId  String
-  module    ModuleKey
-  action    String                                 // "remove"
-  effectiveAt DateTime
-  appliedAt DateTime?
-  @@index([tenantId])
+model PendingModuleChange {                        // bajas programadas al final del periodo (BILL-06, 7/12/2026)
+  id              String   @id @default(cuid())
+  tenantId        String
+  module          ModuleKey
+  action          String                           // "remove"
+  effectiveAt     DateTime                         // fin del periodo pagado: hasta entonces funciona
+  appliedAt       DateTime?                        // cuándo se quitó en Stripe (hasta 48 h antes)
+  canceledAt      DateTime?                        // el OWNER deshizo la baja
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  @@index([tenantId, effectiveAt])
   @@index([effectiveAt, appliedAt])
 }
 ```
@@ -156,16 +159,29 @@ Como Manuel quiero que, al dar de alta un local, su dueño pague cuota y alta en
 - El OWNER ve los módulos que no tiene, con su precio, y pulsa "Añadir". Con suscripción viva, se añade el *item* (prorrateado en la próxima factura) tras confirmar el importe; sin suscripción, va a Checkout como en BILL-03.
 - Si con el nuevo módulo tiene los tres, el plan pasa a pack en la misma operación (BILL-05).
 - Solo `OWNER`. `STAFF` no ve precios.
+- **Construido (7/12/2026)**, con estas decisiones a confirmar:
+  - La confirmación es un paso en la misma página (`?cambio=anadir&m=…`), sin JavaScript: dice la cuota nueva y que este mes se paga solo la parte que queda, en la próxima factura.
+  - **La web no se añade sola desde el panel**: lleva alta (499 €) y la hace Manuel a mano en su repositorio (01-webs), así que el panel dice "La web la preparamos contigo. Escríbenos" y el alta sigue siendo del superadmin.
+  - Con la cuota sin pagar (`past_due`, `unpaid`…) o con la baja de todo pedida no se puede añadir: primero se paga o se deshace la baja.
+  - Añadir un módulo que tiene una baja programada es deshacer esa baja (BILL-06).
+  - Llegar al pack añadiendo módulos **no cobra el alta del pack** (`pack_setup`): solo cambia la cuota a 79 €.
 
 ### BILL-05 · Pack automático
 - Tres módulos activos = un único *item* `pack_monthly`. Nunca se cobran los tres sueltos a la vez.
 - Al quitar un módulo del pack, a final de periodo el pack se sustituye por los dos módulos que quedan, a precio suelto. El panel lo explica antes de confirmar ("Pasarás a pagar 68 € al mes + IVA desde el …").
 - El alta del pack no se devuelve ni se vuelve a cobrar si después se vuelve al pack.
+- Construido (7/12/2026). El cupón del piloto (`pilot_10`) solo se aplica a la cuota del pack: al dejar el pack deja de descontar y, si vuelve al pack dentro de sus 12 meses, vuelve a descontar. El panel lo avisa al confirmar.
 
 ### BILL-06 · Dar de baja un módulo o todo
 - Quitar un módulo crea un `PendingModuleChange` con fecha de fin de periodo; un cron diario aplica los vencidos (quitar el *item* en Stripe sin prorrateo) y el módulo pasa a `CANCELED`.
 - Darse de baja de todo = `cancel_at_period_end` (desde el panel o el portal).
 - Hasta la fecha, todo funciona. El panel muestra la fecha y permite deshacer la baja.
+- **Construido (7/12/2026).** Cómo funciona:
+  - El cron diario (8:00 UTC) quita en Stripe, **sin prorrateo**, las bajas cuyo fin de periodo cae en las **próximas 48 h**: así no entran en la renovación (Stripe factura al renovar). Si al pedir la baja quedan menos de 48 h, se quita al momento. Todas las bajas de un local van en una sola llamada (el pack pasa directo a lo que queda).
+  - Mientras tanto el módulo sigue `ACTIVE`: al sincronizar, cuenta como pagado todo módulo con baja ya aplicada en Stripe y fecha aún por llegar. Pasada la fecha, el webhook de la renovación o el cron lo dejan en `CANCELED`.
+  - Deshacer una baja aún no aplicada no toca Stripe; si ya estaba aplicada, se vuelve a poner el *item* sin prorrateo (el periodo en curso ya estaba pagado con el módulo).
+  - Quitar el último módulo es la baja de todo (`cancel_at_period_end`); "Seguir con mi plan" la deshace. Con la baja de todo pedida no se añaden ni quitan módulos.
+  - Cada cambio lee la suscripción actual de Stripe, la cambia fuera de toda transacción y con clave de idempotencia, aplica en una transacción del local el estado que devuelve Stripe y lo registra en `AuditLog` (`billing.module_added`, `billing.module_removal_scheduled`, `billing.module_removal_applied`, `billing.module_removal_undone`, `billing.plan_cancel_scheduled`, `billing.plan_resumed`).
 
 ### BILL-07 · Portal de cliente
 - Botón "Gestionar pago y facturas" en Ajustes → Plan y factura (D18) que abre el portal de Stripe con una sesión de un solo uso.
@@ -203,9 +219,15 @@ Sustituye el detalle de PLT-07.
 - Total mensual recurrente (suma de cuotas sin IVA de suscripciones `active`), solo informativo.
 
 ### BILL-13 · Veri\*factu
-- Antes del **1 de julio de 2027** (fecha para autónomos; 1 de enero de 2027 si factura una sociedad), cada factura debe salir de un sistema de facturación adaptado a Veri\*factu. Stripe Invoicing no lo es por sí solo.
+- **Fecha (7/12/2026):** el Real Decreto-ley 43/2026 (BOE del 25/11/2026) aplaza Veri\*factu al **6 de octubre de 2028**, la misma fecha para sociedades y autónomos (antes: 1/1/2027 y 1/7/2027, RDL 15/2025). Tiene que convalidarlo el Congreso en 30 días; si no, vuelven las fechas anteriores. Confirmarlo con el gestor. Si se convalida, facturar como autónomo o como sociedad ya no cambia la fecha.
+- Cada factura debe salir de un sistema de facturación adaptado a Veri\*factu. Stripe Invoicing no lo es por sí solo.
 - Opciones a decidir (§10): una app de Stripe que registre las facturas en Veri\*factu, o pasar las facturas al programa de facturación del gestor por API y que Stripe solo cobre.
 - Hasta decidirlo, nada en el código debe dar por hecho que el PDF de Stripe es la factura definitiva: el panel enlaza "la factura" y se podrá cambiar de origen sin migrar datos.
+- **Diseño preparado (7/12/2026, sin construir)**, válido para autónomo o sociedad (lo único que cambia es el titular y el NIF del emisor, que viven en la cuenta de Stripe o en el programa del gestor, nunca en el código):
+  - Un puerto `InvoiceIssuer` en `modules/billing/application/` con una sola operación: `issue(invoice: InvoiceSnapshot) → { legalNumber, legalPdfUrl, qrUrl, issuer }`. Lo llama el webhook al llegar `invoice.finalized`, **por el outbox** (evento `billing.invoice_issue`), nunca dentro de la transacción. Dos adaptadores posibles en `infra/`: la app de Stripe (no hace nada: el número y el PDF de Stripe ya son los legales) o la API del programa del gestor.
+  - `BillingInvoice` gana, en una migración *expand*, `legalNumber`, `legalPdfUrl`, `issuer` (`stripe` | `gestor`) e `issuedLegallyAt`, todas opcionales. El panel enseña `legalPdfUrl ?? pdfUrl` y `legalNumber ?? number`: cambiar de origen no migra datos.
+  - Una factura de Stripe nunca se edita: un error se corrige con una rectificativa (`credit note` en Stripe), que pasa por el mismo puerto.
+  - Mientras se usen facturas a mano (piloto), el superadmin podrá subir el PDF del gestor a una factura (`legalPdfUrl`).
 
 ## 8. Requisitos fiscales y legales (resumen)
 
@@ -243,7 +265,10 @@ Tests que nombran su ID:
 - [ ] **Precios con y sin IVA en la web comercial:** todo se anuncia sin IVA salvo el alta del pack. ¿Mantenerlo así o pasar todo a "IVA incluido" (lo habitual al hablar con dueños de bares)?
 - [ ] **Métodos de pago:** ¿tarjeta y SEPA, o solo SEPA para las cuotas?
 - [ ] **Retención de IRPF** según el epígrafe de Manuel. Consultar al gestor.
-- [ ] **Veri\*factu:** app de Stripe o programa del gestor (BILL-13). Decidir antes de marzo de 2027.
-- [ ] **Precio anual** (ya pendiente en `00-plataforma.md` §10).
+- [ ] **Veri\*factu:** app de Stripe o programa del gestor (BILL-13). Con el aplazamiento al 6/10/2028 (RDL 43/2026, pendiente de convalidar) ya no corre para marzo de 2027: decidir con el gestor.
+- [x] **Precio anual** (7/12/2026): de momento no se ofrece. Se retomará con datos del piloto.
+- [ ] **Web desde el panel** (BILL-04, 7/12/2026): ¿de acuerdo en que la web no se añade sola desde el panel, sino que se pide (lleva alta y la hace Manuel)?
+- [ ] **Pack sin alta al añadir** (BILL-04, 7/12/2026): llegar al pack añadiendo módulos no cobra `pack_setup`. ¿De acuerdo?
+- [ ] **Bajas 48 h antes en Stripe** (BILL-06, 7/12/2026): el módulo se quita de la suscripción hasta 48 h antes del fin del periodo para que no entre en la renovación; en la plataforma sigue funcionando hasta la fecha.
 - [ ] **Cortesía que pasa a pago** (5/12/2026): al pagarse un módulo que estaba activo sin pago se quita la cortesía. ¿De acuerdo?
 - [ ] **Efectos de `SUSPENDED`** (00-plataforma §6): 503 del módulo en lo público y panel en solo lectura. Hoy un módulo suspendido se comporta como no contratado (404 en público, oferta en el panel).
