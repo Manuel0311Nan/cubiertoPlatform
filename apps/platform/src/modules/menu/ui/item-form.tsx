@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { ACCEPTED_IMAGE_TYPES } from "@/modules/media/domain/image";
+import { shrinkImage } from "@/modules/media/ui/shrink-image";
 import { es } from "@/i18n/es";
 import { Alert, ErrorIcon } from "@/ui/forms/field-error";
 import { SubmitButton } from "@/ui/forms/submit-button";
@@ -34,6 +36,8 @@ export function ItemForm({
   initial,
   needsReview = false,
   suggestedAllergens = [],
+  photoUrl = null,
+  photosEnabled = true,
 }: {
   menuId: string;
   menuType: MenuTypeKey;
@@ -45,11 +49,35 @@ export function ItemForm({
   needsReview?: boolean;
   /** MENU-11: sugerencias de la IA; solo se marcan si el dueño pulsa "Marcar estos". */
   suggestedAllergens?: readonly AllergenKey[];
+  /** MENU-03: la foto actual (versión de 480 px). */
+  photoUrl?: string | null;
+  /** MENU-03: sin almacén de fotos (preview sin claves) el campo no se enseña. */
+  photosEnabled?: boolean;
 }) {
   const [state, formAction] = useActionState<ItemFormState, FormData>(saveItemAction, { status: "idle", values: initial });
   const v = state.values;
   const errors = state.status === "invalid" ? state.errors : {};
   const formRef = useRef<HTMLFormElement>(null);
+  const currentPhoto = state.status === "invalid" && state.photoUrl !== undefined ? state.photoUrl : photoUrl;
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
+
+  /** La foto se reduce en el móvil antes de subirla (MENU-03); sin JavaScript se sube tal cual. */
+  async function onPhotoChange(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    setPreparingPhoto(true);
+    try {
+      const shrunk = await shrinkImage(file, 1600);
+      if (shrunk !== file && input.files?.[0] === file) {
+        const transfer = new DataTransfer();
+        transfer.items.add(shrunk);
+        input.files = transfer.files;
+      }
+    } finally {
+      setPreparingPhoto(false);
+    }
+  }
 
   // Estado de la parte dinámica: filas de precio y si hay algún alérgeno marcado (MENU-05).
   const [prices, setPrices] = useState(() => v.prices.map((p, i) => ({ ...p, key: i })));
@@ -119,6 +147,41 @@ export function ItemForm({
         />
         {errors.name ? <GroupError id="item-name-error">{t.nameError}</GroupError> : null}
       </div>
+
+      <input type="hidden" name="imageKey" value={v.imageKey} />
+      {photosEnabled ? (
+        <fieldset className="flex flex-col gap-2" aria-describedby="item-photo-hint" aria-invalid={errors.photo ? "true" : "false"} tabIndex={errors.photo ? -1 : undefined}>
+          <legend className="mb-1 text-sm font-[650]">{t.photo}</legend>
+          {currentPhoto ? (
+            <div className="flex flex-wrap items-end gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element -- las fotos ya salen reducidas de R2 (media); next/image las volvería a procesar y a cobrar */}
+              <img src={currentPhoto} alt={t.photoAlt} width={160} height={120} className="h-[120px] w-[160px] rounded-xl object-cover" />
+              <label className="check min-h-11">
+                <input type="checkbox" name="removePhoto" />
+                <span>{t.removePhoto}</span>
+              </label>
+            </div>
+          ) : null}
+          <label htmlFor="item-photo" className="sr-only">
+            {currentPhoto ? t.changePhoto : t.photo}
+          </label>
+          <input
+            id="item-photo"
+            name="photo"
+            type="file"
+            accept={[...ACCEPTED_IMAGE_TYPES, "image/heic", "image/heif"].join(",")}
+            onChange={onPhotoChange}
+            aria-describedby={errors.photo ? "item-photo-error item-photo-hint" : "item-photo-hint"}
+            className="min-h-12 rounded-xl border border-line bg-white p-2 text-base file:me-3 file:min-h-10 file:rounded-full file:border-0 file:bg-[#e6efe9] file:px-4 file:font-[650] file:text-bottle"
+          />
+          <p id="item-photo-hint" className="text-[0.8125rem] text-mute">
+            {preparingPhoto ? t.photoPreparing : t.photoHint}
+          </p>
+          {errors.photo ? <GroupError id="item-photo-error">{t.photoErrors[errors.photo as keyof typeof t.photoErrors] ?? t.photoErrors.IMAGE_UNREADABLE}</GroupError> : null}
+        </fieldset>
+      ) : (
+        <p className="text-[0.8125rem] text-mute">{t.photosDisabled}</p>
+      )}
 
       <fieldset className="flex flex-col gap-2" aria-describedby="item-prices-hint" aria-invalid={errors.prices ? "true" : "false"} tabIndex={errors.prices ? -1 : undefined}>
         <legend className="mb-1 text-sm font-[650]">{t.prices}</legend>
@@ -306,6 +369,16 @@ export function ItemForm({
       </fieldset>
 
       <label className="check rounded-xl border border-line px-3">
+        <input type="checkbox" name="keepName" defaultChecked={v.keepName} aria-describedby="item-keepName-hint" />
+        <span>
+          <span className="font-[650]">{t.keepName}</span>
+          <span id="item-keepName-hint" className="block text-[0.8125rem] text-mute">
+            {t.keepNameHint}
+          </span>
+        </span>
+      </label>
+
+      <label className="check rounded-xl border border-line px-3">
         <input type="checkbox" name="soldOut" defaultChecked={v.soldOut} aria-describedby="item-soldOut-hint" />
         <span>
           <span className="font-[650]">{t.soldOut}</span>
@@ -316,7 +389,7 @@ export function ItemForm({
       </label>
 
       <div className="flex flex-wrap items-center gap-3">
-        <SubmitButton className="btn btn-primary" pendingLabel={es.settings.saving}>
+        <SubmitButton className="btn btn-primary" pendingLabel={es.settings.saving} disabled={preparingPhoto}>
           {itemId ? t.save : t.create}
         </SubmitButton>
         <Link href={`/panel/carta/${menuId}`} className="link px-2 py-2.5">

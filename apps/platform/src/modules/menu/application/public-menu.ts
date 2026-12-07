@@ -3,6 +3,9 @@ import { usableModules } from "@/modules/tenancy/domain/modules";
 import { readAvailability } from "../domain/availability";
 import { readPrices } from "../domain/price";
 import type { PublicMenuData } from "../domain/public";
+import { DISH_PHOTO_SMALL } from "../domain/menu";
+import { imageUrl } from "@/modules/media/application/images";
+import { getPublishedTranslations } from "./translations";
 
 /**
  * MENU-01: la carta de un local para el comensal, sin sesión. El slug se resuelve con systemDb
@@ -22,10 +25,18 @@ export async function resolvePublicMenuTenant(slug: string): Promise<{ tenantId:
 const alive = { deletedAt: null } as const;
 const byPosition = [{ position: "asc" as const }, { createdAt: "asc" as const }];
 
+/** MENU-03: las dos versiones de la foto del plato, o null si no tiene (o las fotos están desactivadas). */
+function photoOf(tenantId: string, key: string | null): { small: string; large: string } | null {
+  if (!key) return null;
+  const small = imageUrl(key, tenantId, DISH_PHOTO_SMALL);
+  const large = imageUrl(key, tenantId);
+  return small && large ? { small, large } : null;
+}
+
 /** Cartas publicadas con sus secciones y platos, en orden. */
 export async function getPublicMenuData(tenantId: string): Promise<PublicMenuData> {
   const db = getTenantDb(tenantId);
-  const [venue, settings, menus] = await Promise.all([
+  const [venue, settings, menus, translations] = await Promise.all([
     db.venue.findFirst({ orderBy: { createdAt: "asc" }, select: { name: true, timezone: true } }),
     db.menuSettings.findUnique({ where: { tenantId }, select: { allergenNoticeExtra: true } }),
     db.menu.findMany({
@@ -33,6 +44,7 @@ export async function getPublicMenuData(tenantId: string): Promise<PublicMenuDat
       orderBy: byPosition,
       select: { id: true, name: true, description: true, type: true, setPriceCents: true, availability: true },
     }),
+    getPublishedTranslations(tenantId),
   ]);
   const sections = await db.menuSection.findMany({
     where: { ...alive, menuId: { in: menus.map((m) => m.id) } },
@@ -42,13 +54,27 @@ export async function getPublicMenuData(tenantId: string): Promise<PublicMenuDat
   const items = await db.menuItem.findMany({
     where: { ...alive, sectionId: { in: sections.map((s) => s.id) } },
     orderBy: byPosition,
-    select: { id: true, sectionId: true, name: true, description: true, prices: true, priceNote: true, allergens: true, mayContain: true, tags: true, isAvailable: true },
+    select: {
+      id: true,
+      sectionId: true,
+      name: true,
+      description: true,
+      prices: true,
+      priceNote: true,
+      allergens: true,
+      mayContain: true,
+      tags: true,
+      isAvailable: true,
+      imageKey: true,
+      keepName: true,
+    },
   });
 
   return {
     venueName: venue?.name ?? "",
     timezone: venue?.timezone ?? "Europe/Madrid",
     allergenNoticeExtra: settings?.allergenNoticeExtra ?? null,
+    translations,
     menus: menus.map((menu) => ({
       ...menu,
       availability: readAvailability(menu.availability),
@@ -70,6 +96,8 @@ export async function getPublicMenuData(tenantId: string): Promise<PublicMenuDat
               mayContain: i.mayContain,
               tags: i.tags,
               isAvailable: i.isAvailable,
+              photo: photoOf(tenantId, i.imageKey),
+              keepName: i.keepName,
             })),
         })),
     })),

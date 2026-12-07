@@ -2,6 +2,7 @@ import { ALLERGENS, isSafeFor, type AllergenKey, type MenuTagKey } from "./aller
 import type { Availability } from "./availability";
 import type { MenuTypeKey } from "./menu";
 import type { PriceOption } from "./price-format";
+import { entityKey, translate, type PublicLocale, type TranslatedFields, type TranslationLocale } from "./translation";
 
 /**
  * MENU-01, MENU-05, MENU-06: lo que ve el comensal. Datos serializables (van al navegador para
@@ -21,6 +22,10 @@ export interface PublicItem {
   mayContain: AllergenKey[];
   tags: MenuTagKey[];
   isAvailable: boolean;
+  /** MENU-03: foto en 480 px y en 1.200 px (4:3), o null. */
+  photo: { small: string; large: string } | null;
+  /** MENU-07: el nombre no se traduce. */
+  keepName: boolean;
 }
 
 export interface PublicSection {
@@ -45,6 +50,39 @@ export interface PublicMenuData {
   timezone: string;
   allergenNoticeExtra: string | null;
   menus: PublicMenu[];
+  /** MENU-07: traducciones revisadas de los idiomas activados. */
+  translations: {
+    locales: TranslationLocale[];
+    byLocale: Partial<Record<TranslationLocale, Record<string, { fields: TranslatedFields; sourceHash: string }>>>;
+  };
+}
+
+/**
+ * MENU-07: la carta en otro idioma. Cada texto revisado y al día sale traducido; el resto, en
+ * español. Devuelve también si ha quedado algún plato sin traducir (la página lo avisa).
+ */
+export function localizeMenus(data: Pick<PublicMenuData, "menus" | "translations">, locale: PublicLocale): { menus: PublicMenu[]; partial: boolean } {
+  if (locale === "es") return { menus: data.menus, partial: false };
+  const table = data.translations.byLocale[locale] ?? {};
+  let partial = false;
+  const menus = data.menus.map((menu) => {
+    const translatedMenu = translate({ name: menu.name, description: menu.description }, table[entityKey("Menu", menu.id)]);
+    return {
+      ...menu,
+      ...translatedMenu,
+      sections: menu.sections.map((section) => ({
+        ...section,
+        ...translate({ name: section.name, description: section.description }, table[entityKey("MenuSection", section.id)]),
+        items: section.items.map((item) => {
+          const translation = table[entityKey("MenuItem", item.id)];
+          const translated = translate(item, translation);
+          if (translated === item && !item.keepName) partial = true;
+          return translated;
+        }),
+      })),
+    };
+  });
+  return { menus, partial };
 }
 
 /** "Croquetas Jamón" ≈ "croquetas jamon": sin mayúsculas ni tildes. */

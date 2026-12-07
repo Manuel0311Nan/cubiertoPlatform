@@ -15,7 +15,7 @@ import {
   setMenuPublishedAction,
 } from "@/modules/menu/actions";
 import { getMenuEditor, listMenus, type EditorItem, type EditorSection, type MenuEditor } from "@/modules/menu/application/editor";
-import { itemFormValues, menuFormValues, menuPath, SERVICE_PATH } from "@/modules/menu/domain/menu";
+import { DISH_PHOTO_SMALL, itemFormValues, menuFormValues, menuPath, SERVICE_PATH } from "@/modules/menu/domain/menu";
 import { PAPER_FORMATS, paperMenuPath } from "@/modules/menu/domain/paper-menu";
 import { formatPrice } from "@/modules/menu/domain/price";
 import { describeAvailability, describePrices } from "@/modules/menu/ui/format";
@@ -26,6 +26,7 @@ import { SectionForm } from "@/modules/menu/ui/section-form";
 import { publicMenuPath } from "@/modules/menu/domain/public";
 import { getTenantSlug } from "@/modules/tenancy/application/panel-data";
 import { requirePanel } from "@/modules/tenancy/panel";
+import { imageUrl, mediaEnabled } from "@/modules/media/application/images";
 import { Alert } from "@/ui/forms/field-error";
 import { SubmitButton } from "@/ui/forms/submit-button";
 import { SectionHeading, SectionPage } from "@/ui/panel/section-page";
@@ -98,11 +99,18 @@ function AllergenChips({ item }: { item: EditorItem }) {
   );
 }
 
-function ItemRow({ item, menu, first, last, selected }: { item: EditorItem; menu: MenuEditor; first: boolean; last: boolean; selected: boolean }) {
+/** MENU-03: URL de la foto pequeña de cada plato que tiene foto. */
+type Photos = ReadonlyMap<string, string>;
+
+function ItemRow({ item, menu, first, last, selected, photo }: { item: EditorItem; menu: MenuEditor; first: boolean; last: boolean; selected: boolean; photo: string | undefined }) {
   const price = item.prices.length > 0 ? describePrices(item.prices) : item.priceNote ?? (menu.type === "SET_MENU" ? t.includedInMenu : t.noPrice);
   const state = item.isAvailable ? t.available : t.soldOut;
   return (
     <li id={`plato-${item.id}`} className={`flex scroll-mt-4 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:flex-nowrap md:px-4 ${selected ? "bg-[#fdf6e3]" : ""}`}>
+      {photo ? (
+        // eslint-disable-next-line @next/next/no-img-element -- ya reducida en R2 (media); next/image la volvería a procesar
+        <img src={photo} alt="" width={64} height={48} loading="lazy" className="h-12 w-16 shrink-0 rounded-lg object-cover" />
+      ) : null}
       <div className="min-w-0 flex-1 basis-full sm:basis-auto">
         <Link href={`?plato=${item.id}#ficha`} className={`font-[700] underline-offset-3 hover:underline ${item.isAvailable ? "" : "text-mute line-through"}`}>
           {item.name}
@@ -130,7 +138,7 @@ function ItemRow({ item, menu, first, last, selected }: { item: EditorItem; menu
   );
 }
 
-function SectionBlock({ section, menu, selectedItem, first, last }: { section: EditorSection; menu: MenuEditor; selectedItem: string | undefined; first: boolean; last: boolean }) {
+function SectionBlock({ section, menu, selectedItem, first, last, photos }: { section: EditorSection; menu: MenuEditor; selectedItem: string | undefined; first: boolean; last: boolean; photos: Photos }) {
   const headingId = `seccion-${section.id}`;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
@@ -157,7 +165,7 @@ function SectionBlock({ section, menu, selectedItem, first, last }: { section: E
         ) : (
           <ul className="flex flex-col divide-y divide-line">
             {section.items.map((item, index) => (
-              <ItemRow key={item.id} item={item} menu={menu} first={index === 0} last={index === section.items.length - 1} selected={item.id === selectedItem} />
+              <ItemRow key={item.id} item={item} menu={menu} first={index === 0} last={index === section.items.length - 1} selected={item.id === selectedItem} photo={photos.get(item.id)} />
             ))}
           </ul>
         )}
@@ -196,7 +204,7 @@ function ConfirmPanel({ title, body, action, fields, confirm, cancelHref }: { ti
 }
 
 /** La ficha de la derecha: plato, sección, ajustes de la carta o confirmaciones (vista D11). */
-function SidePanel({ menu, params }: { menu: MenuEditor; params: Params }) {
+function SidePanel({ menu, params, photos }: { menu: MenuEditor; params: Params; photos: Photos }) {
   const base = menuPath(menu.id);
   const sections = menu.sections;
   const findItem = (id?: string) => sections.flatMap((s) => s.items.map((i) => ({ item: i, section: s }))).find((x) => x.item.id === id);
@@ -222,6 +230,8 @@ function SidePanel({ menu, params }: { menu: MenuEditor; params: Params }) {
           initial={itemFormValues(editing.item)}
           needsReview={editing.item.needsReview}
           suggestedAllergens={editing.item.needsReview ? editing.item.suggestedAllergens : []}
+          photoUrl={photos.get(editing.item.id) ?? null}
+          photosEnabled={mediaEnabled()}
         />
         <Link href={`?quitarPlato=${editing.item.id}#ficha`} className="link self-start py-2 text-sm text-tomato-ink">
           {es.menu.itemForm.remove}
@@ -236,7 +246,7 @@ function SidePanel({ menu, params }: { menu: MenuEditor; params: Params }) {
   }
   const newIn = sections.find((s) => s.id === params.nuevo);
   if (newIn) {
-    return <ItemForm key={`new-${newIn.id}`} menuId={menu.id} menuType={menu.type} sectionId={newIn.id} sectionName={newIn.name} itemId={null} initial={itemFormValues()} />;
+    return <ItemForm key={`new-${newIn.id}`} menuId={menu.id} menuType={menu.type} sectionId={newIn.id} sectionName={newIn.name} itemId={null} initial={itemFormValues()} photosEnabled={mediaEnabled()} />;
   }
   const section = sections.find((s) => s.id === params.seccion);
   if (section) {
@@ -267,6 +277,14 @@ export default async function MenuEditorPage({ params, searchParams }: { params:
   // El id de la dirección solo elige una carta: getTenantDb no deja ver las de otro local.
   const [menus, menu, slug] = await Promise.all([listMenus(tenantId), getMenuEditor(tenantId, menuId), getTenantSlug(tenantId)]);
   if (!menu) notFound();
+  const photos: Photos = new Map(
+    menu.sections.flatMap((section) =>
+      section.items.flatMap((item) => {
+        const url = item.imageKey ? imageUrl(item.imageKey, tenantId, DISH_PHOTO_SMALL) : null;
+        return url ? [[item.id, url] as const] : [];
+      }),
+    ),
+  );
 
   const index = menus.findIndex((m) => m.id === menu.id);
   const availability = describeAvailability(menu.availability);
@@ -382,11 +400,11 @@ export default async function MenuEditorPage({ params, searchParams }: { params:
           </h2>
           {menu.sections.length === 0 ? <p className="max-w-[60ch] text-mute">{t.noSections}</p> : null}
           {menu.sections.map((section, i) => (
-            <SectionBlock key={section.id} section={section} menu={menu} selectedItem={query.plato} first={i === 0} last={i === menu.sections.length - 1} />
+            <SectionBlock key={section.id} section={section} menu={menu} selectedItem={query.plato} first={i === 0} last={i === menu.sections.length - 1} photos={photos} />
           ))}
         </section>
         <aside id="ficha" aria-label={t.sidePanel} className="scroll-mt-4 rounded-2xl border border-line bg-white p-4 md:p-5 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
-          <SidePanel menu={menu} params={query} />
+          <SidePanel menu={menu} params={query} photos={photos} />
         </aside>
       </div>
     </div>

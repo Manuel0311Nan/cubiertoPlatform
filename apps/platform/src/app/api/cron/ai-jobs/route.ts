@@ -7,7 +7,7 @@ export const maxDuration = 300;
 /**
  * AI-05: barrido de los trabajos de IA pendientes o que quedaron a medias, protegido con
  * `Authorization: Bearer <CRON_SECRET>`. Como el outbox (PLT-08), sin cron cada minuto: lo
- * programará el cron diario cuando haya trabajos reales (MENU-07, F2).
+ * lo llama también el cron diario (`/api/cron/daily`, desde MENU-07).
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;

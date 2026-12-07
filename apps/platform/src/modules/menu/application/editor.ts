@@ -3,6 +3,7 @@ import type { AllergenKey, MenuTagKey } from "../domain/allergens";
 import { readAvailability, type Availability } from "../domain/availability";
 import type { ItemInput, MenuInput, MenuTypeKey, SectionInput } from "../domain/menu";
 import { readPrices, type PriceOption } from "../domain/price";
+import { markTranslationsStale } from "./translations";
 
 /**
  * MENU-02, MENU-03, MENU-06: cartas, secciones y platos del local. Todo por getTenantDb; los
@@ -37,6 +38,10 @@ export interface EditorItem {
   needsReview: boolean;
   /** MENU-11: alérgenos que sugiere la IA; solo se marcan si el dueño los acepta. */
   suggestedAllergens: AllergenKey[];
+  /** MENU-03: clave de la foto (media). */
+  imageKey: string | null;
+  /** MENU-07: el nombre no se traduce. */
+  keepName: boolean;
 }
 
 export interface EditorSection {
@@ -74,6 +79,8 @@ function toItem(item: {
   isAvailable: boolean;
   needsReview: boolean;
   suggestedAllergens: AllergenKey[];
+  imageKey: string | null;
+  keepName: boolean;
 }): EditorItem {
   return { ...item, prices: readPrices(item.prices) };
 }
@@ -91,6 +98,8 @@ const itemSelect = {
   isAvailable: true,
   needsReview: true,
   suggestedAllergens: true,
+  imageKey: true,
+  keepName: true,
 } as const;
 
 // ─── Cartas ────────────────────────────────────────────────────────────────────
@@ -167,6 +176,7 @@ export async function createMenu(tenantId: string, input: MenuInput): Promise<st
 
 export async function updateMenu(tenantId: string, menuId: string, input: MenuInput): Promise<boolean> {
   const updated = await getTenantDb(tenantId).menu.updateMany({ where: { id: menuId, ...alive }, data: menuData(input) });
+  if (updated.count === 1) await markTranslationsStale(tenantId, "Menu", menuId, { name: input.name, description: input.description });
   return updated.count === 1;
 }
 
@@ -233,6 +243,9 @@ export async function duplicateMenu(tenantId: string, menuId: string, copySuffix
           isAvailable: true,
           needsReview: item.needsReview,
           suggestedAllergens: item.suggestedAllergens,
+          // La copia comparte las fotos: por eso cambiar de foto no borra la anterior (media).
+          imageKey: item.imageKey,
+          keepName: item.keepName,
         })),
       });
     }
@@ -279,6 +292,7 @@ export async function createSection(tenantId: string, menuId: string, input: Sec
 
 export async function updateSection(tenantId: string, sectionId: string, input: SectionInput): Promise<boolean> {
   const updated = await getTenantDb(tenantId).menuSection.updateMany({ where: { id: sectionId, ...alive }, data: input });
+  if (updated.count === 1) await markTranslationsStale(tenantId, "MenuSection", sectionId, { name: input.name, description: input.description ?? null });
   return updated.count === 1;
 }
 
@@ -338,8 +352,13 @@ export async function createItem(tenantId: string, sectionId: string, input: Ite
 }
 
 export async function updateItem(tenantId: string, itemId: string, input: ItemInput): Promise<boolean> {
-  const updated = await getTenantDb(tenantId).menuItem.updateMany({ where: { id: itemId, ...alive }, data: itemData(input) });
-  return updated.count === 1;
+  const db = getTenantDb(tenantId);
+  const updated = await db.menuItem.updateMany({ where: { id: itemId, ...alive }, data: itemData(input) });
+  if (updated.count !== 1) return false;
+  // MENU-07: con otro texto en español, sus traducciones dejan de publicarse hasta revisarlas.
+  const item = await db.menuItem.findFirst({ where: { id: itemId }, select: { name: true, description: true, priceNote: true, keepName: true } });
+  if (item) await markTranslationsStale(tenantId, "MenuItem", itemId, item);
+  return true;
 }
 
 export async function deleteItem(tenantId: string, itemId: string, now = new Date()): Promise<boolean> {

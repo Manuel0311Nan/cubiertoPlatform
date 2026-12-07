@@ -53,5 +53,17 @@ export const carta = {
     madeWith: "Carta digital con Cubierto",
     ogKicker: "La carta",
     ogSubtitle: "Platos, precios y alérgenos, siempre al día",
+    // MENU-07: selector de idioma y textos que cambian con el idioma
+    languages: "Idioma de la carta",
+    translatedNotice: "Algunos platos aún no están traducidos y salen en español.",
+  },
+  /** MENU-07: reglas de escritura del idioma (en alemán los nombres van con mayúscula). */
+  grammar: {
+    lower: (text: string) => text.toLowerCase(),
+    and: "y",
+    days: ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"],
+    everyDay: "todos los días",
+    dayRange: (from: string, to: string) => `de ${from} a ${to}`,
+    window: (days: string, from: string, to: string) => `${days}, de ${from} a ${to}`,
   },
 } as const;

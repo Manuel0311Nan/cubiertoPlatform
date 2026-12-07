@@ -1,3 +1,4 @@
+import { processDueAiJobs } from "@/modules/ai/application/jobs";
 import { runBillingDailyTasks } from "@/modules/billing/application/daily";
 import { drainDueOutboxEvents } from "@/modules/notifications/application/outbox";
 import { runReservationDailyTasks } from "@/modules/reservations/application/daily";
@@ -13,6 +14,8 @@ export const maxDuration = 300;
  * 1. RES-05 y RES-19: crea los recordatorios de mañana y los emails de reseña de ayer.
  * 2. BILL-09: pasa a SUSPENDED los módulos con 14 días de impago y avisa a Manuel.
  * 3. Barre el outbox: envía lo que acaba de crear y, como red de seguridad, lo que se quedó pendiente.
+ * 4. AI-05 (MENU-07): red de seguridad de los trabajos de IA que quedaron a medias o pendientes de
+ *    reintento. Lo normal es que terminen solos con `after()` o al abrir la pantalla de progreso.
  * Cada tarea va aparte: si una falla, las demás siguen. Repetirla el mismo día no duplica avisos.
  */
 export async function GET(request: Request) {
@@ -44,6 +47,13 @@ export async function GET(request: Request) {
   } catch (error) {
     reportException(error, { tags: { area: "cron.daily.outbox" } });
     result.outbox = { error: true };
+  }
+
+  try {
+    result.aiJobs = await processDueAiJobs(undefined, 20);
+  } catch (error) {
+    reportException(error, { tags: { area: "cron.daily.ai-jobs" } });
+    result.aiJobs = { error: true };
   }
 
   return Response.json(result);
