@@ -11,7 +11,7 @@ Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se ha
 | Fase | Contenido | Estado |
 |---|---|---|
 | **F0** Fundaciones | Monorepo, base de datos, entrada, alta de locales, panel, datos del local, mesas, equipo, base de IA, CI y Sentry | ✅ Hecha (faltan pasos de configuración, abajo) |
-| **F2** Carta QR | `MENU-*` y, al final, la página mínima del local (WEB-16) | 🟡 En curso: editor y carta pública hechos |
+| **F2** Carta QR | `MENU-*` y, al final, la página mínima del local (WEB-16) | ✅ Hecha (8/12/2026: página mínima del local, WEB-16) |
 | **F3** Reservas | `RES-*`, empezando por RES-12 | 🟡 En curso: núcleo hecho (turnos, disponibilidad, reservar sin overbooking) |
 | **Antes del piloto** | Stripe, RGPD, superadmin completo, panel instalable | 🟡 En curso: cobro mínimo con Stripe hecho |
 | **F1** Webs | "Mi web" con visitas, plantilla, API pública | ⏳ Pendiente |
@@ -199,8 +199,14 @@ Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
 - Migración `20261207000000_ola3` (la trae el hilo del plano, RES-16): `MenuItem.imageKey`, `MenuItem.keepName` y `Translation` con RLS.
 - **Falta para usarla con clientes:** `ANTHROPIC_API_KEY` en producción y pasar `pnpm ai:eval menu.translate` contra el modelo real.
 
-### Siguiente en F2
-1. Página mínima del local (WEB-16).
+#### Página mínima del local · WEB-16 (ola 4, rama `feat/web-16-pagina-minima`, 8/12/2026)
+- **`<slug>.cubierto.site`** (en local, `casa-brezo.localhost:3000`): si el local no tiene web publicada, una página con nombre, dirección, botones (Reservar mesa, Ver la carta, Reservar por WhatsApp y Llamar, según sus módulos y sus datos), horario agrupado por días ("Martes a jueves · 13:00–16:00"), "Dónde estamos" con enlace a Google Maps y "Acceso del equipo" (PLT-11). Lleva JSON-LD `Restaurant` y se indexa: es el enlace para la ficha de Google. La acción principal es reservar; sin reservas, la carta; sin ninguna, llamar.
+- **Web publicada:** con la ficha de la web en `LIVE`, dominio y el módulo `SITE` en uso, redirección permanente a `https://<dominio>/`. **Es un 308, no un 301:** Next.js solo da 307/308 desde una página y Google los trata igual que 301/302. En pausa, en construcción o sin `SITE`, vuelve la página mínima.
+- Solo la raíz del subdominio: el resto de rutas da la 404 genérica y `/panel` sigue redirigiendo al panel (PLT-11). El middleware reescribe la raíz a la ruta interna `/sitio-local/<slug>`, que desde `app.` da 404 (el slug sale del host, nunca del navegador).
+- **Superadmin:** tarjeta "Web del local" en la ficha (`/admin/locales/<id>`): adónde lleva hoy el subdominio, dominio de la web y estado (En construcción, Publicada, En pausa). Publicada exige dominio; el dominio se normaliza (sin `https://` ni rutas), no puede ser de `cubierto.site` ni de otro local, y el cambio queda en `AuditLog` (`website.update`). `liveAt` se fija la primera vez que se publica (WEB-17 paso 5).
+- **Caché:** el local del slug, 5 minutos; sus datos, con la etiqueta `tenant:<id>:site`, que se invalida al guardar los datos o el horario del local y la ficha de la web.
+- Modelo `Website` (01-webs §5) solo con lo que usa WEB-16: `primaryDomain`, `status`, `liveAt`. Repositorio, proyecto de Vercel, Deploy Hook y Umami llegan con WEB-14 y WEB-17. Migración `20261208000000_ola4`, que trae también `PendingModuleChange` para las bajas de módulos (BILL-06, hilo del cobro).
+- Código: `modules/sites/`, `app/(sites)/sitio-local/[slug]`, `middleware.ts`.
 
 ## F3 · Reservas · pendiente
 RES-12 (sin overbooking) primero; después reservar desde la web y el widget, emails, cancelación por enlace, vista del día, plano de sala, clientes, lista de espera y WhatsApp. Aquí llegan el barrido del outbox desde el panel, el cron diario y los recordatorios, el email de reseña (RES-19) y la confirmación y el recordatorio por WhatsApp (RES-20, necesita el VPS con n8n).
@@ -259,6 +265,11 @@ Todo en modo de prueba de Stripe. Pasar a real depende de Manuel: cuenta, gestor
 - **Panel (BILL-07, BILL-10):** Ajustes → Plan y factura: plan, cuota con y sin IVA, descuento del piloto, próximo cobro, fecha de fin si hay baja, forma de pago, datos fiscales, "Gestionar pago y facturas" (portal de Stripe) y lista de facturas con su PDF. Solo el responsable.
 - **Superadmin (PLT-09 y BILL-12, mínimo):** columna "Pago" y "Necesita tu atención" en la lista de locales; ficha del local (`/admin/locales/<id>`) con plan, cuota, cupón, última factura, enlace al cliente en Stripe, enlace de pago pendiente y "Generar otro enlace", y por módulo "Suspender", "Activar sin pago" o "Volver al estado del pago", con motivo y registro en auditoría.
 - Código: `modules/billing/`, `app/api/webhooks/stripe`, `app/(panel)/panel/(shell)/ajustes/plan`, `app/(admin)/admin/locales/[tenantId]`. Migración `20261206000000_billing`.
+
+#### Panel instalable · PLT-12 (ola 4, rama `feat/web-16-pagina-minima`, 8/12/2026)
+- `app.cubierto.site/manifest.webmanifest`: "Cubierto", `start_url` `/panel`, `display: standalone`, colores de marca e iconos de `public/brand` (192, 512, SVG y uno `maskable`). Solo lo enlazan la entrada y el panel: la carta, las reservas y la página del local no ofrecen instalar el panel (por eso es una ruta y no `app/manifest.ts`, que Next enlazaría en todas las páginas).
+- Al abrirla instalada: sin sesión, la entrada; con sesión, "Hoy" del local activo (lo que ya hacía `/panel`).
+- **Sin conexión:** `public/sw.js` (se registra en producción y previews, no en `pnpm dev`) solo atiende navegaciones: va a la red y, si falla, enseña `public/sin-conexion.html` ("Sin conexión", Reintentar, se recarga sola al volver la red). No guarda páginas ni datos; si se cambia, subir `VERSION`.
 
 ### Pendiente
 RGPD (PLT-10), resto del superadmin (PLT-09: búsqueda, impersonación), panel instalable (PLT-12), BILL-04 a BILL-06 (añadir y quitar módulos desde el panel, pack automático, bajas de un módulo), BILL-11 sobre una suscripción viva, BILL-13 (Veri\*factu) y los efectos de `SUSPENDED` que pide 00-plataforma §6 (503 del módulo en lo público y panel en solo lectura: hoy el módulo suspendido simplemente desaparece, como uno no contratado).

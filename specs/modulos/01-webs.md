@@ -171,6 +171,7 @@ Como dueño quiero ver de un vistazo el estado de mi web.
 ### WEB-16 · `<slug>.cubierto.site`
 - Si el local **no tiene web propia** (sin `SITE` o en construcción): la plataforma muestra una página mínima con nombre, dirección, teléfono, horario y botones a carta, reservas y WhatsApp según sus módulos. Sirve como enlace para la ficha de Google.
 - Si el local **tiene web publicada** (`Website.status = LIVE` y `primaryDomain`): redirección 301 a su dominio.
+- *Construido el 8/12/2026 (ola 4):* la redirección es permanente con código **308** (Next.js no da 301 desde una página; para Google 308 equivale a 301) y exige además el módulo `SITE` en uso. Solo se atiende la raíz del subdominio; el resto de rutas da 404 y `/panel` sigue en PLT-11. El superadmin apunta dominio y estado en la ficha del local (tarjeta "Web del local"); `Website` de momento solo tiene `primaryDomain`, `status` y `liveAt`. Detalle en `progreso.md`.
 
 ### WEB-17 · Alta de una web nueva
 Lista de pasos del superadmin (y checklist en D22):
@@ -191,7 +192,7 @@ Lista de pasos del superadmin (y checklist en D22):
 
 - WEB-13: un slug del tenant A nunca devuelve datos del tenant B; un local sin `SITE` → `404`; la respuesta no contiene emails, NIF, datos de comensales ni nada de la carta o las reservas.
 - WEB-14: guardar el horario marca la web como "Datos cambiados"; "Recompilar web" llama una vez al Deploy Hook y quita la marca; dos clics en un minuto → una sola llamada.
-- WEB-16: local sin web → página mínima; local `LIVE` con dominio → `301` a su dominio.
+- WEB-16: local sin web → página mínima; local `LIVE` con dominio → redirección permanente (`308`) a su dominio.
 - WEB-09: una web sin NIF no compila (test de la plantilla).
 - WEB-01: con el horario de un martes de 13:00 a 16:00, `<OpenNow />` dice "Abierto" a las 14:00 de Madrid y "Cerrado" a las 17:00, aunque la página se compilara el lunes.
 

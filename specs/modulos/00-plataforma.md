@@ -346,6 +346,7 @@ Como encargado quiero tener el panel en la pantalla de inicio de la tablet de sa
 - `app.<PLATFORM_DOMAIN>` sirve un manifest con el nombre "Cubierto", los iconos de la marca (`../diseno/marca/`) y `start_url` `/panel`.
 - Al abrir la app instalada sin sesión, lleva a la pantalla de entrada; con sesión, a "Hoy" del local activo.
 - Sin funcionamiento sin conexión en el MVP: si no hay red, una pantalla clara de "Sin conexión" en lugar del error del navegador.
+- *Construido el 8/12/2026 (ola 4):* `/manifest.webmanifest` enlazado solo desde la entrada y el panel (la carta y las reservas del comensal no ofrecen instalar el panel) y un service worker que solo cambia el error de red de una navegación por `sin-conexion.html`, sin cachear páginas ni datos.
 
 ## 9. Requisitos no funcionales
 
