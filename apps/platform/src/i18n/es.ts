@@ -3,6 +3,7 @@ import { carta } from "./es-carta";
 import { reservationNotices } from "./es-avisos";
 import { publicReservations, reservationSettings } from "./es-reservas";
 import { customers, reservationsDay } from "./es-sala";
+import { floorSettings, floorView } from "./es-plano";
 
 /**
  * Textos de la interfaz en español de España (CLAUDE.md §7). Tuteo, frases cortas, sin mayúsculas
@@ -71,7 +72,7 @@ export const es = {
   },
   settings: {
     tabsLabel: "Apartados de ajustes",
-    tabs: { venue: "El local", tables: "Mesas", reservations: "Reservas", team: "Equipo", plan: "Plan y factura" },
+    tabs: { venue: "El local", tables: "Mesas", floor: "Plano", reservations: "Reservas", team: "Equipo", plan: "Plan y factura" },
     saved: "Cambios guardados.",
     save: "Guardar cambios",
     saving: "Guardando…",
@@ -706,6 +707,8 @@ export const es = {
   publicReservations,
   reservationSettings,
   reservationsDay,
+  floorSettings,
+  floorView,
   customers,
   reservationNotices,
   globalError: {
