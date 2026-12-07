@@ -2,6 +2,12 @@ import { getSystemDb, getTenantDb, type Prisma, type TenantTransaction } from "@
 import { usableModules } from "@/modules/tenancy/domain/modules";
 import { DEFAULT_RULES, readDurations, type ReservationRules } from "../domain/settings";
 import type { ShiftRules } from "../domain/shifts";
+import { appBaseUrl } from "../infra/app-url";
+
+/** RES-18: dirección pública de reservas del local, para la ficha de Google y WhatsApp. */
+export function publicReservationsUrl(slug: string): string {
+  return `${appBaseUrl()}/r/${slug}`;
+}
 
 /**
  * Configuración de reservas de un local: datos del establecimiento, reglas (RES-11) y turnos.
@@ -20,9 +26,11 @@ export interface ReservationVenue {
   googleReviewUrl: string | null;
 }
 
-/** Avisos del local (RES-05, RES-19). */
+/** Avisos del local (RES-05, RES-19, RES-20). */
 export interface ReservationNoticeSettings {
   reminderEnabled: boolean;
+  /** RES-20: ofrecer al comensal el recordatorio también por WhatsApp. */
+  whatsappEnabled: boolean;
   /** Interruptor de Ajustes → Reservas; solo vale si además hay `googleReviewUrl`. */
   reviewRequestEnabled: boolean;
 }
@@ -37,6 +45,14 @@ export interface ReservationConfig {
 /** RES-19: el email de reseña está en marcha (interruptor y enlace de Google). */
 export function reviewRequestActive(config: Pick<ReservationConfig, "venue" | "notices">): boolean {
   return config.notices.reviewRequestEnabled && Boolean(config.venue.googleReviewUrl);
+}
+
+/**
+ * RES-20: ¿se guarda la casilla de WhatsApp que llega del formulario? Solo si el local lo ofrece.
+ * El cupo y el canal se comprueban al pintar la casilla y otra vez en el cron, que nunca pasa del cupo.
+ */
+export function whatsAppOptInAllowed(config: Pick<ReservationConfig, "notices">): boolean {
+  return config.notices.whatsappEnabled && config.notices.reminderEnabled;
 }
 
 type Reader = Pick<TenantTransaction, "venue" | "reservationSettings" | "shift">;
@@ -81,6 +97,7 @@ export async function readReservationConfig(db: Reader, tenantId: string): Promi
     : DEFAULT_RULES;
   const notices: ReservationNoticeSettings = {
     reminderEnabled: settings?.reminderEnabled ?? true,
+    whatsappEnabled: settings?.whatsappEnabled ?? false,
     reviewRequestEnabled: settings?.reviewRequestEnabled ?? false,
   };
   return { venue, rules, shifts, notices };

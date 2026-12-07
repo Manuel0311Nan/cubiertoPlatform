@@ -4,7 +4,7 @@ import { hashCancelToken } from "../domain/codes";
 import { deriveCancelToken } from "../domain/notices";
 import { durationFor } from "../domain/settings";
 import { toLocal } from "../domain/time";
-import { readReservationConfig } from "./config";
+import { readReservationConfig, whatsAppOptInAllowed } from "./config";
 import { lockDay, uniqueCode, upsertCustomer } from "./create-reservation";
 import { dayBounds, readDay } from "./day";
 import { enqueueReservationNotice, reservationLinkSecret } from "./notices";
@@ -28,6 +28,8 @@ export interface WaitlistRequest {
   marketingConsent: boolean;
   /** RES-19: marcó "No quiero recibir el email para dejar mi opinión". */
   reviewOptOut?: boolean;
+  /** RES-20: marcó "Recordármelo también por WhatsApp". */
+  whatsappOptIn?: boolean;
   source: "WEB" | "WIDGET";
 }
 
@@ -79,6 +81,7 @@ export async function joinWaitlist(tenantId: string, input: WaitlistRequest, now
         source: input.source,
         customerComment: input.comment,
         shiftId: input.shiftId,
+        whatsappOptInAt: input.whatsappOptIn && whatsAppOptInAllowed(config) ? now : null,
         // El enlace para cancelar llega con el email de confirmación (RES-03); el token se deriva del código (RES-06).
         cancelTokenHash: hashCancelToken(deriveCancelToken(reservationLinkSecret(), tenantId, code)),
       },

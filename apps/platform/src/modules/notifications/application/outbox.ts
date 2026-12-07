@@ -1,6 +1,7 @@
 import { getSystemDb, Prisma, type OutboxEvent } from "@cubierto/db";
 import { reportProblem } from "@/observability/report";
 import type { EmailSender } from "../domain/email";
+import type { WhatsAppSender } from "../domain/whatsapp";
 import { CLAIM_LEASE_MS, decideAfterFailure } from "../domain/retry";
 import { getEmailSender } from "../infra/email-sender";
 import { NonRetryableError, payloadOf, type OutboxHandler } from "./outbox-handler";
@@ -23,6 +24,8 @@ export type { JsonObject, OutboxHandler, OutboxHandlerContext } from "./outbox-h
 
 export interface OutboxDeps {
   email: EmailSender;
+  /** RES-20: emisor de WhatsApp. Sin indicar, el del entorno (n8n, o la consola fuera de producción). */
+  whatsapp?: WhatsAppSender | null;
   now: () => Date;
   handlers: Readonly<Record<string, OutboxHandler>>;
 }
@@ -47,7 +50,7 @@ async function dispatchClaimed(event: OutboxEvent, deps: OutboxDeps): Promise<"S
   const db = getSystemDb();
   const attempts = event.attempts + 1;
   try {
-    await handlerFor(event, deps).deliver(payloadOf(event), { eventId: event.id, tenantId: event.tenantId, email: deps.email, now: deps.now });
+    await handlerFor(event, deps).deliver(payloadOf(event), { eventId: event.id, tenantId: event.tenantId, email: deps.email, whatsapp: deps.whatsapp, now: deps.now });
     await db.outboxEvent.update({
       where: { id: event.id },
       data: { status: "SENT", attempts, sentAt: deps.now(), lastError: null, payload: redactedPayload(event, deps) },

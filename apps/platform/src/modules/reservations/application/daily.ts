@@ -12,10 +12,12 @@ import {
 } from "../domain/notices";
 import { localToday } from "../domain/time";
 import { dayBounds } from "./day";
+import { createWhatsAppReminders } from "./whatsapp";
 
 /**
  * Tareas diarias de reservas, desde `/api/cron/daily` (PLT-08, punto 3):
  * - RES-05: recordatorio de las reservas CONFIRMED de mañana (fecha del local).
+ * - RES-20: además, por WhatsApp a quien marcó la casilla, hasta el cupo del mes.
  * - RES-19: email de reseña de las reservas SEATED o COMPLETED de ayer.
  * Solo crean eventos del outbox; los envía el barrido que hace la misma ruta justo después.
  * Ejecutarlo dos veces el mismo día no duplica nada: los recordatorios tienen un id fijo y las
@@ -25,6 +27,7 @@ import { dayBounds } from "./day";
 export interface ReservationDailyResult {
   tenants: number;
   reminders: number;
+  whatsappReminders: number;
   reviewRequests: number;
   /** Locales en los que algo falló; los demás siguen. */
   failedTenants: string[];
@@ -42,11 +45,17 @@ async function reservationTenants(): Promise<string[]> {
 /** Error interno para deshacer la transacción de una reseña que otro proceso ya se llevó. */
 class AlreadyTaken extends Error {}
 
-export async function runReservationDailyTasksForTenant(tenantId: string, now: Date): Promise<{ reminders: number; reviewRequests: number }> {
+export async function runReservationDailyTasksForTenant(
+  tenantId: string,
+  now: Date,
+): Promise<{ reminders: number; whatsappReminders: number; reviewRequests: number }> {
   const db = getTenantDb(tenantId);
   const venue = await db.venue.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true, timezone: true, googleReviewUrl: true } });
-  if (!venue) return { reminders: 0, reviewRequests: 0 };
-  const settings = await db.reservationSettings.findUnique({ where: { tenantId }, select: { reminderEnabled: true, reviewRequestEnabled: true } });
+  if (!venue) return { reminders: 0, whatsappReminders: 0, reviewRequests: 0 };
+  const settings = await db.reservationSettings.findUnique({
+    where: { tenantId },
+    select: { reminderEnabled: true, reviewRequestEnabled: true, whatsappEnabled: true },
+  });
   const { reminderDate, reviewDate } = dailyTargets(localToday(venue.timezone, now));
 
   // RES-05
@@ -65,6 +74,12 @@ export async function runReservationDailyTasksForTenant(tenantId: string, now: D
       });
       reminders = created.count;
     }
+  }
+
+  // RES-20: el WhatsApp va con el recordatorio por email, no en su lugar.
+  let whatsappReminders = 0;
+  if ((settings?.reminderEnabled ?? true) && settings?.whatsappEnabled) {
+    whatsappReminders = await createWhatsAppReminders(tenantId, venue, reminderDate, now);
   }
 
   // RES-19
@@ -107,17 +122,18 @@ export async function runReservationDailyTasksForTenant(tenantId: string, now: D
       }
     }
   }
-  return { reminders, reviewRequests };
+  return { reminders, whatsappReminders, reviewRequests };
 }
 
 /** Todas las tareas diarias de reservas. No lanza por un local: lo apunta y sigue con el resto. */
 export async function runReservationDailyTasks(now = new Date(), onTenantError?: (tenantId: string, error: unknown) => void): Promise<ReservationDailyResult> {
-  const result: ReservationDailyResult = { tenants: 0, reminders: 0, reviewRequests: 0, failedTenants: [] };
+  const result: ReservationDailyResult = { tenants: 0, reminders: 0, whatsappReminders: 0, reviewRequests: 0, failedTenants: [] };
   for (const tenantId of await reservationTenants()) {
     result.tenants += 1;
     try {
       const done = await runReservationDailyTasksForTenant(tenantId, now);
       result.reminders += done.reminders;
+      result.whatsappReminders += done.whatsappReminders;
       result.reviewRequests += done.reviewRequests;
     } catch (error) {
       result.failedTenants.push(tenantId);

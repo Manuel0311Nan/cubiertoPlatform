@@ -8,6 +8,7 @@ import { getAvailability } from "@/modules/reservations/application/availability
 import { sweepOutboxOpportunistically } from "@/modules/notifications/application/outbox";
 import { getReservationConfig, resolvePublicReservationsTenant, reviewRequestActive } from "@/modules/reservations/application/config";
 import { hitRateLimit } from "@/modules/reservations/application/rate-limit";
+import { getWhatsAppOffer } from "@/modules/reservations/application/whatsapp";
 import { findSlot } from "@/modules/reservations/domain/availability";
 import { addDaysToDate, isLocalDate, isLocalTime, localToday } from "@/modules/reservations/domain/time";
 import { BookingForm } from "@/modules/reservations/ui/booking-form";
@@ -109,6 +110,8 @@ export default async function PublicReservationsPage({ params, searchParams }: {
   // RES-10: lista de espera de un turno con alguna hora completa.
   const waitShift = !step2 && availability?.status === "ok" && query.espera ? availability.shifts.find((s) => s.shiftId === query.espera && s.slots.some((x) => !x.available)) : undefined;
   const waitTime = waitShift ? (waitShift.slots.find((x) => x.time === time) ?? waitShift.slots.find((x) => !x.available) ?? waitShift.slots[0]!).time : null;
+  // RES-20: la casilla de WhatsApp solo en el paso 2, si el local lo ofrece y le queda cupo este mes.
+  const whatsappReminder = step2 || waitShift ? (await getWhatsAppOffer(tenant.tenantId, config, now)).open : false;
 
   return (
     <div style={theme} className="min-h-dvh bg-[var(--carta-bg)] text-[1.0625rem] text-[var(--carta-ink)] [accent-color:var(--carta-ink)]">
@@ -133,6 +136,7 @@ export default async function PublicReservationsPage({ params, searchParams }: {
               policyText={rules.policyText}
               calendarPath={`${base}/calendario`}
               reviewRequest={reviewRequestActive(config)}
+              whatsappReminder={whatsappReminder}
             />
           ) : waitShift && waitTime && partySize && pickedDay ? (
             <BookingForm
@@ -149,6 +153,7 @@ export default async function PublicReservationsPage({ params, searchParams }: {
               calendarPath={`${base}/calendario`}
               waitlist={{ times: waitShift.slots.map((x) => x.time) }}
               reviewRequest={reviewRequestActive(config)}
+              whatsappReminder={whatsappReminder}
             />
           ) : (
             <>

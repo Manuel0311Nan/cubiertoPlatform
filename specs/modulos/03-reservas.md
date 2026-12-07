@@ -1,6 +1,6 @@
 # 03 · Reservas (`RESERVATIONS`)
 
-**Estado:** Borrador v0.5 (4/12/2026: RES-19 y RES-20; avisos RES-03 a RES-06 y RES-19 construidos) · **Fase:** F3 · **Depende de:** `00-plataforma.md`
+**Estado:** Borrador v0.6 (7/12/2026: RES-20 y el enlace de reservas para Google construidos; 4/12/2026: RES-19 y RES-20, avisos RES-03 a RES-06 y RES-19 construidos) · **Fase:** F3 · **Depende de:** `00-plataforma.md`
 
 ## 1. Objetivo
 
@@ -189,7 +189,7 @@ Como comensal quiero reservar en menos de un minuto.
 - Si es `PENDING`: email "Hemos recibido tu solicitud" y otro al confirmarla o rechazarla.
 - Si el local cancela una reserva desde el panel, el comensal recibe "Tu reserva se ha cancelado" (4/12/2026, **a confirmar por Manuel**).
 - El evento solo guarda el id de la reserva: los datos se leen al enviarse, y si la reserva ya no está activa el aviso queda `FAILED` sin salir. Las reservas que apunta el personal reciben el email si tienen email.
-- WhatsApp equivalente si `whatsappEnabled` (fase 2, fuera del MVP).
+- La confirmación no va por WhatsApp: solo el recordatorio del día anterior (RES-20, decidido el 4/12/2026).
 
 ### RES-04 · Aviso al restaurante
 - Cada reserva online genera aviso al local (email; WhatsApp en fase 2) con los datos y enlace al panel.
@@ -299,11 +299,13 @@ Como comensal que prefiere WhatsApp quiero escribir al local con un toque; como 
   - Página pública de reservas y widget (RES-07): enlace secundario bajo el formulario, "¿Prefieres WhatsApp?". El formulario sigue siendo la vía principal.
   - Mensaje de grupos grandes (RES-01), junto al teléfono.
   - Web del local (`SITE`): componentes `<ReserveButton />` y `<WhatsAppButton />` de la plantilla de las webs (WEB-12), con los datos de la API pública (WEB-13).
-- En `/panel/reservas`, botón "Copiar enlace de reserva" (URL pública de reservas del local) y un texto sugerido para pegar en la respuesta automática de WhatsApp Business: "Gracias por escribir a {local}. Puedes reservar en un minuto aquí: {enlace}. Si lo prefieres, dinos día, hora y cuántos sois."
+- En Ajustes → Reservas, tarjeta "Tu enlace de reservas" (7/12/2026; antes se pensó en `/panel/reservas`): la URL pública de reservas del local con "Copiar enlace" y un texto sugerido para pegar en la respuesta automática de WhatsApp Business: "Gracias por escribir a {local}. Puedes reservar en un minuto aquí: {enlace}. Si lo prefieres, dinos día, hora y cuántos sois."
 - Las reservas que se cierran en el chat las apunta el personal con origen WhatsApp (RES-09). Pasan por las mismas reglas de capacidad (RES-12).
 - La conversación ocurre en el WhatsApp del local: no se usa la API de Meta, no hay coste por mensaje y la plataforma no recibe el contenido del chat.
 - Analítica: el clic cuenta como `whatsapp_click` (WEB-10).
 - **Botón de reservar en la ficha de Google (4/12/2026):** en el alta, Manuel pega la URL pública de reservas del local en el enlace de reservas del Perfil de Empresa de Google. Es un paso del alta, sin código ni integración; Reserve with Google sigue fuera del MVP.
+  - **Construido el 7/12/2026:** la tarjeta "Tu enlace de reservas" de Ajustes → Reservas trae los pasos para ponerlo en la ficha (business.google.com o la propia ficha en Google → Reservas → Añadir enlace → guardar; si sale el de otra empresa de reservas, "Establecer enlace preferido"), para que el local lo haga solo o con Manuel en el alta. Los enlaces de la ficha no se pueden poner por la API del Perfil de Empresa: es un paso a mano.
+  - Reserve with Google (Actions Center, "Reservations Business Link" o integración completa) exige que Google acepte a Cubierto como proveedor de reservas tras un formulario de interés; se valora cuando haya volumen. Con eso, el enlace saldría solo en la ficha de cada local sin pasos a mano.
 
 ### RES-19 · Pedir la reseña en Google al día siguiente
 Añadida el 4/12/2026. Como local quiero más reseñas en Google sin pedirlas una a una; como comensal quiero un solo email, fácil de ignorar o de dar de baja.
@@ -322,10 +324,11 @@ Añadida el 4/12/2026 (antes era fase 2). Como comensal quiero el recordatorio d
 - **Quién envía:** un único número de WhatsApp de Cubierto, verificado en Meta (WhatsApp Business Platform, Cloud API), con una plantilla de categoría *utility* aprobada: `reserva_recordatorio`, que siempre nombra al local, la fecha, la hora, las personas y el enlace para cancelar (RES-06). Los locales no conectan su número (eso es la fase 3 de §9).
 - **Consentimiento:** si el local tiene `whatsappEnabled`, el formulario público muestra una casilla **sin marcar**: "Recordármelo también por WhatsApp" (Meta exige que el comensal lo pida). Marcada, se guarda `whatsappOptInAt`. El email de RES-03 y RES-05 sale siempre; WhatsApp va además, no en su lugar.
 - **Cómo sale:** el cron diario, al crear los recordatorios (RES-05), crea además un `OutboxEvent` `whatsapp.template`; el envío llama a n8n (`N8N_WEBHOOK_URL`, firmado con HMAC) y n8n llama a la API de Meta. El estado (enviado, entregado, fallido) vuelve por `/api/webhooks/n8n`, registrado en `ProcessedWebhook`. Si WhatsApp falla, no se reintenta por email: el email ya salió.
+- **Construido el 7/12/2026** (contrato con n8n en `anexos/n8n-whatsapp.md`): interruptor "Ofrecer el recordatorio también por WhatsApp" en Ajustes → Reservas → Avisos con el contador "N de 300" del mes; va con el recordatorio por email (si se apaga ese, tampoco sale el WhatsApp). La casilla sale en el paso 2 del formulario público y en la lista de espera solo si el local lo ofrece, el canal está listo y queda cupo; si llega marcada a un local que no lo ofrece, no se guarda. El cron crea un evento por reserva con id fijo (`wa_reminder_<id>`), sin el teléfono en el evento, y nunca pasa del cupo (primero las reservas hechas antes). El cupo cuenta los eventos `whatsapp.template` pendientes o enviados del mes del local. Al enviar, se comprueba otra vez que la reserva sigue confirmada, por venir y con permiso. El estado vuelve firmado a `/api/webhooks/n8n` y queda en el historial de la reserva (`ReservationEvent` `whatsapp_<estado>`); un fallo avisa a Sentry con el código de Meta. **Mientras n8n no esté configurado en producción, el interruptor sale desactivado con "Aún no disponible" y no se crea ningún mensaje.**
 - **Respuestas al número de Cubierto:** respuesta automática de n8n: "Este número solo envía avisos. Para cambiar tu reserva usa el enlace del mensaje o llama al local." Sin guardar el contenido.
 - **Límite y coste:** cada mensaje de plantilla *utility* cuesta en España unos 2 céntimos (tarifa de Meta, **a confirmar** antes de activar). Se cuentan por local y mes; el panel enseña "N avisos por WhatsApp este mes". **Cupo decidido el 4/12/2026: 300 recordatorios al mes incluidos en el módulo de reservas**, sin coste por mensaje para el local (unos 6 € de coste como máximo para Cubierto sobre 44 €). Frente a CoverManager, que cobra 0,15 € por SMS aparte, y Qamarero, que fija los SMS en su propuesta comercial, se vende como "recordatorio por WhatsApp incluido". Al llegar al cupo, deja de ofrecerse la casilla hasta el mes siguiente y el email sigue.
 - **Datos:** el teléfono del comensal se envía a Meta como encargado del tratamiento; se añade a la política de privacidad del local y al registro de encargados, con revisión legal antes del piloto.
-- **Requisitos previos (Manuel):** VPS con n8n, verificación de Cubierto como empresa en Meta, un número nuevo dedicado a los avisos y la aprobación de las dos plantillas.
+- **Requisitos previos (Manuel):** VPS con n8n, verificación de Cubierto como empresa en Meta, un número nuevo dedicado a los avisos y la aprobación de la plantilla `reserva_recordatorio` (solo una desde que la confirmación no va por WhatsApp).
 - Accesibilidad: el nombre del enlace es "Reservar por WhatsApp (abre WhatsApp)".
 
 **Decisión técnica:** el editor (RES-16) usa **Konva** con `react-konva` (arrastrar, girar y redimensionar con su `Transformer`, eventos táctiles incluidos), cargado solo en esa ruta con `next/dynamic` y `ssr: false`. La vista de servicio (RES-15) se dibuja en **SVG con React**, sin Konva: es solo lectura más toques, pesa menos, se ve nítida a cualquier tamaño y cada mesa es un elemento accesible. Antes de instalar, comprobar que la versión de `react-konva` admite la versión de React del proyecto (react-konva 19.x pide React ≥ 19.3).

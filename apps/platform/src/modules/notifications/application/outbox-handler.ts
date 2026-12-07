@@ -1,5 +1,6 @@
 import type { OutboxEvent, Prisma } from "@cubierto/db";
 import type { EmailSender } from "../domain/email";
+import type { WhatsAppSender } from "../domain/whatsapp";
 
 /**
  * Contrato de un tipo de evento del outbox (PLT-08). Aparte de `outbox.ts` para que los
@@ -13,6 +14,8 @@ export interface OutboxHandlerContext {
   /** El local del evento; null en los de plataforma (invitaciones del superadmin, avisos de IA). */
   tenantId: string | null;
   email: EmailSender;
+  /** RES-20: emisor de WhatsApp; sin él (undefined), el del entorno (`getWhatsAppSender`). null = canal sin configurar. */
+  whatsapp?: WhatsAppSender | null;
   now: () => Date;
 }
 

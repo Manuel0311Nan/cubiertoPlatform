@@ -50,6 +50,11 @@ export const bookingFormSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === "on"),
+  /** RES-20: "Recordármelo también por WhatsApp" (sin marcar por defecto). */
+  whatsappOptIn: z
+    .string()
+    .optional()
+    .transform((v) => v === "on"),
   /** Campo trampa (RES-14): una persona no lo ve; si llega con texto, es un bot. */
   website: z.string().max(200).optional(),
 });
@@ -79,6 +84,7 @@ export function bookingInputFromForm(formData: FormData) {
     privacy: get("privacy"),
     marketing: get("marketing"),
     reviewOptOut: get("reviewOptOut"),
+    whatsappOptIn: get("whatsappOptIn"),
     website: get("website"),
   };
 }

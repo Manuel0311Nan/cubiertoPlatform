@@ -1,6 +1,6 @@
 # Progreso de la plataforma
 
-**Última actualización:** 5/12/2026 (antes del piloto: cobro mínimo con Stripe)
+**Última actualización:** 7/12/2026 (F3: recordatorio por WhatsApp y enlace de reservas para Google)
 
 Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se han tomado por el camino. Se actualiza en cada PR que añada o cambie funcionalidad (CLAUDE.md §9).
 
@@ -209,6 +209,17 @@ RES-12 (sin overbooking) primero; después reservar desde la web y el widget, em
 - **Email de reseña (RES-19):** "Enlace para dejar reseña en Google" en Ajustes → El local (solo `https` de Google) e interruptor en Ajustes → Reservas → Avisos, que sin enlace no se puede marcar. El formulario de reserva muestra el aviso y la casilla "No quiero recibir el email para dejar mi opinión". Baja sin login en `/r/<slug>/baja-resenas/<token>` con un botón. Textos del borrador legal, **pendientes del abogado**: el interruptor sale apagado.
 - **Sin cambios de esquema:** las columnas ya estaban en la migración de reservas.
 - Código: `modules/reservations/domain/notices.ts`, `application/{notices,cancel,daily,review}.ts`, `notifications/application/handlers/reservations.ts`, `notifications/domain/templates/reservation-emails.ts`, `app/api/cron/daily`.
+
+#### Recordatorio por WhatsApp y enlace para Google · RES-20, RES-18 (7/12/2026, rama `feat/res-20-whatsapp`)
+- **Interruptor (RES-20):** Ajustes → Reservas → Avisos, "Ofrecer el recordatorio también por WhatsApp", con "Este mes: N de 300". Va con el recordatorio por email: si ese está apagado, tampoco sale el WhatsApp. Sin `N8N_WEBHOOK_URL` y `N8N_WEBHOOK_SECRET` en producción sale desactivado ("Aún no disponible"); en local y en tests el canal manda a la consola.
+- **Casilla del comensal:** "Recordármelo también por WhatsApp", sin marcar, en el paso 2 y en la lista de espera, solo si el local lo ofrece y le queda cupo. Marcada, se guarda `whatsappOptInAt` (si el local no lo ofrece, no se guarda aunque llegue). Tras reservar: "El día antes te lo recordaremos también por WhatsApp".
+- **Envío:** el cron diario crea, junto a los recordatorios por email, un `whatsapp.template` por reserva de mañana con la casilla (id fijo `wa_reminder_<id>`, sin teléfono en el evento), hasta el cupo del mes. El outbox lo pasa a n8n firmado con HMAC y con el id del evento como clave de idempotencia; al enviar se comprueba que la reserva sigue confirmada. Un 4xx de n8n no se reintenta; un 5xx o un fallo de red, sí.
+- **Estados:** `/api/webhooks/n8n` (firma y hora de menos de 5 minutos) apunta `sent`, `delivered`, `read` o `failed` en el historial de la reserva (`ReservationEvent` `whatsapp_<estado>`), una vez por estado (`ProcessedWebhook`). Un fallo avisa a Sentry con el código de Meta.
+- **Cupo:** se cuentan los `whatsapp.template` pendientes o enviados del mes del local (los que no salieron no cuentan). Con 300, la casilla deja de salir hasta el mes siguiente y el cron no crea más.
+- **Contrato con n8n, plantilla para Meta y pasos de montaje:** `anexos/n8n-whatsapp.md`.
+- **Tu enlace de reservas (RES-18):** tarjeta al principio de Ajustes → Reservas con la URL pública, "Copiar enlace", los pasos para ponerla en la ficha de Google (botón de reservar en la búsqueda y en Maps) y el texto para la respuesta automática de WhatsApp Business con su botón de copiar. Reserve with Google sigue fuera: exige que Google acepte a Cubierto como proveedor.
+- **Sin cambios de esquema** (las columnas estaban en la migración de reservas) ni dependencias nuevas. 20 tests nuevos (incluido aislamiento del cupo entre locales).
+- Código: `modules/reservations/{domain,application}/whatsapp.ts`, `notifications/domain/whatsapp.ts`, `notifications/infra/whatsapp-sender.ts`, `notifications/application/handlers/whatsapp.ts`, `app/api/webhooks/n8n`, `ui/forms/copy-button.tsx`.
 
 ## Antes del piloto · en curso
 
