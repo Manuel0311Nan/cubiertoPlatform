@@ -39,6 +39,12 @@ export interface ResolveRequestInput {
 
 export const APP_SUBDOMAIN = "app";
 
+/**
+ * Ruta interna de la página mínima del local (WEB-16): el middleware reescribe a ella la raíz de
+ * `<slug>.<dominio>`. En `app.` no se puede abrir (el slug tiene que salir del host).
+ */
+export const VENUE_SITE_PATH = "/sitio-local";
+
 export function normalizeHost(host: string): string {
   return host.trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
 }
@@ -53,6 +59,7 @@ function resolveAppPath(pathname: string): RequestContext {
   if (isPathUnder(pathname, "/panel")) return { kind: "panel" };
   if (isPathUnder(pathname, "/admin")) return { kind: "admin" };
   if (pathname === "/embed.js") return { kind: "reservations-widget" };
+  if (isPathUnder(pathname, VENUE_SITE_PATH)) return { kind: "not-found" };
   if (isPathUnder(pathname, "/api/public/v1")) return { kind: "public-api" };
 
   const publicRoute = PUBLIC_SLUG_ROUTE.exec(pathname);

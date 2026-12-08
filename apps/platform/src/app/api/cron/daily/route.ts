@@ -1,6 +1,9 @@
 import { processDueAiJobs } from "@/modules/ai/application/jobs";
+import { runModuleChangeTasks } from "@/modules/billing/application/changes";
 import { runBillingDailyTasks } from "@/modules/billing/application/daily";
+import { defaultBillingDeps, isBillingEnabled } from "@/modules/billing/application/deps";
 import { drainDueOutboxEvents } from "@/modules/notifications/application/outbox";
+import { runPrivacyDailyTasks } from "@/modules/privacy/application/canceled-tenants";
 import { runReservationDailyTasks } from "@/modules/reservations/application/daily";
 import { reportException } from "@/observability/report";
 
@@ -13,9 +16,12 @@ export const maxDuration = 300;
  * con `Authorization: Bearer <CRON_SECRET>` (Vercel Cron lo manda solo). En orden:
  * 1. RES-05 y RES-19: crea los recordatorios de mañana y los emails de reseña de ayer.
  * 2. BILL-09: pasa a SUSPENDED los módulos con 14 días de impago y avisa a Manuel.
+ *    BILL-06: quita en Stripe las bajas de módulos que vencen en las próximas 48 h y pasa a
+ *    CANCELED los módulos cuya baja ya ha llegado a su fecha (solo con Stripe configurado).
  * 3. Barre el outbox: envía lo que acaba de crear y, como red de seguridad, lo que se quedó pendiente.
  * 4. AI-05 (MENU-07): red de seguridad de los trabajos de IA que quedaron a medias o pendientes de
  *    reintento. Lo normal es que terminen solos con `after()` o al abrir la pantalla de progreso.
+ * 5. PLT-10: anonimiza los comensales de los locales con 90 días de baja.
  * Cada tarea va aparte: si una falla, las demás siguen. Repetirla el mismo día no duplica avisos.
  */
 export async function GET(request: Request) {
@@ -42,6 +48,16 @@ export async function GET(request: Request) {
     result.billing = { error: true };
   }
 
+  if (isBillingEnabled()) {
+    try {
+      const deps = await defaultBillingDeps();
+      result.moduleChanges = await runModuleChangeTasks({ ...deps, now: () => now });
+    } catch (error) {
+      reportException(error, { tags: { area: "cron.daily.module-changes" } });
+      result.moduleChanges = { error: true };
+    }
+  }
+
   try {
     result.outbox = await drainDueOutboxEvents();
   } catch (error) {
@@ -54,6 +70,13 @@ export async function GET(request: Request) {
   } catch (error) {
     reportException(error, { tags: { area: "cron.daily.ai-jobs" } });
     result.aiJobs = { error: true };
+  }
+
+  try {
+    result.privacy = await runPrivacyDailyTasks(now, (tenantId, error) => reportException(error, { tenantId, tags: { area: "cron.daily.privacy" } }));
+  } catch (error) {
+    reportException(error, { tags: { area: "cron.daily.privacy" } });
+    result.privacy = { error: true };
   }
 
   return Response.json(result);

@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { siteCacheTag } from "@/modules/sites/domain/venue-site";
 import { requireOwner } from "@/modules/tenancy/panel";
 import { addClosure, removeClosure, updateOpeningHours, updateVenueDetails } from "./application/venue-settings";
 import { closureInputSchema, type ClosureErrorCode } from "./domain/closed-dates";
@@ -36,6 +37,8 @@ export async function updateVenueDetailsAction(_previous: VenueDetailsFormState,
 
   await updateVenueDetails(panel.membership.tenantId, parsed.data);
   refresh();
+  // WEB-16: nombre, dirección, teléfono y WhatsApp salen en la página mínima del local.
+  revalidateTag(siteCacheTag(panel.membership.tenantId));
   const saved = Object.fromEntries(DETAIL_FIELDS.map((field) => [field, parsed.data[field] ?? ""])) as VenueDetailsFormValues;
   return { status: "saved", values: saved };
 }
@@ -48,6 +51,7 @@ export async function updateOpeningHoursAction(_previous: OpeningHoursFormState,
   if (!result.ok) return { status: "invalid", errors: result.errors };
   await updateOpeningHours(panel.membership.tenantId, result.hours);
   refresh();
+  revalidateTag(siteCacheTag(panel.membership.tenantId));
   return { status: "saved" };
 }
 

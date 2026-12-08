@@ -22,7 +22,7 @@ Una plataforma para bares y restaurantes de Alcalá de Henares y el Corredor del
 | API pública de datos del local y ficha de cada web en el superadmin | Webs de los locales y Manuel | WEB-13, WEB-14 | F1 | Por empezar |
 | Formulario de contacto de las webs de los locales | Comensales y local | `modulos/06-formulario-contacto.md` (FORM-01 a FORM-08) | F1 | Probado en la web comercial |
 | Carta digital con QR | Comensales | `modulos/02-carta-qr.md` (MENU-01 a MENU-10) | F2 | Diseñado (D2, M3–M4) |
-| Reservas, plano de sala, mesas juntas, enlace de WhatsApp, email de reseña y avisos por WhatsApp | Comensales y sala | `modulos/03-reservas.md` (RES-01 a RES-20) | F3 | Diseñado (D3–D4, D7–D10, M5–M9) |
+| Reservas, plano de sala, mesas juntas, enlace de WhatsApp, email de reseña y avisos por WhatsApp | Comensales y sala | `modulos/03-reservas.md` (RES-01 a RES-21) | F3 | Diseñado (D3–D4, D7–D10, M5–M9) |
 | Web comercial | Dueños de locales (venta) | Repo `zoenlab-web` | — | Hecha, con marca Cubierto |
 
 Las vistas citadas (M1…, D1…) están en `diseno/`.
@@ -53,7 +53,7 @@ Antes de contratar, comprobar el precio vigente de cada plan.
 | Neon | Base de datos PostgreSQL en Fráncfort, ramas por PR | Launch; Scale al tener clientes (SLA) | F0 | Hoy en plan gratuito. Subir a Launch antes del piloto |
 | Resend | Emails: entrada al panel, invitaciones, reservas | El que cubra el volumen | F0 | Pendiente. Verificar `cubierto.site` (SPF, DKIM) |
 | Stripe | Cuotas por módulo y pack, altas (web y pack, 499 € IVA incluido cada una), facturas | Sin cuota; comisión por cobro y por Billing | F0 (modo prueba) | Pendiente. Catálogo con `pnpm stripe:seed` (BILL-01) |
-| Programa de facturación Veri\*factu | Registrar las facturas (BILL-13) | — | Antes del 1/7/2027 | Por decidir con el gestor |
+| Programa de facturación Veri\*factu | Registrar las facturas (BILL-13) | — | Antes del 6/10/2028 (RDL 43/2026, pendiente de convalidar; antes 1/7/2027) | Por decidir con el gestor |
 | Sentry | Errores con `tenantId` | Gratuito al empezar | F0 | Integrado (27/11/2026); falta crear la cuenta y poner el DSN en Vercel |
 | Anthropic (API) | IA: traducción de la carta y tareas futuras | Pago por uso, con presupuesto | F2 (en F0, simulador) | Pendiente |
 | Almacén de imágenes | Fotos de carta y web | Cloudflare R2: gratis hasta 10 GB y sin coste por descarga | F2 (fotos de los platos) | **Decidido (29/11/2026): R2**, por ser compatible con S3: se puede seguir usando o mover a un almacén S3 propio si la plataforma pasa al VPS. En la base de datos se guarda la clave de cada foto, no la URL, y se sirven desde un subdominio propio (p. ej. `img.cubierto.site`). Falta crear la cuenta, el bucket y las claves |
@@ -108,6 +108,8 @@ Lista de partida; se completa en cada PR que añada una.
 | 15/11/2026 | Logo: marco abierto + tenedor + hoja azafrán; nombre en Bricolage Grotesque | `diseno/marca/` |
 | 16/11/2026 | WhatsApp en el MVP: solo el enlace "Reservar por WhatsApp" (RES-18) | `modulos/03-reservas.md` |
 | 4/12/2026 | Entran en el MVP, a partir de la comparativa con Qamarero y Kiwwix: crear la carta desde una foto o un PDF (MENU-11), email de reseña en Google (RES-19), confirmación y recordatorio por WhatsApp por la API de Meta y n8n (RES-20, sustituye a la decisión del 16/11 para los avisos), botón de reservar en la ficha de Google (paso del alta) y calculadora de precio en la web comercial. Además: por WhatsApp solo el recordatorio, 300 al mes incluidos; la importación de la carta no cuenta en el presupuesto de IA del local | `modulos/02-carta-qr.md`, `modulos/03-reservas.md` |
+| 7/12/2026 | La primera versión del plano de sala es el plano sobre una foto del local (RES-21): el dueño sube una foto por zona y coloca sus mesas encima; en Sala se ven libres, reservadas, por llegar u ocupadas por turno y hora. El editor completo (cuadrícula, barra, plantillas: RES-16) queda para después | `modulos/03-reservas.md` |
+| 7/12/2026 | RGPD (PLT-10): exportar y anonimizar a petición desde el superadmin, anonimización automática a los 90 días de la baja de todos los módulos y política de privacidad de las reservas por local. Widget de reservas (RES-07) con el color de marca en el snippet. Textos legales pendientes del abogado | `modulos/00-plataforma.md` PLT-10, `modulos/03-reservas.md` RES-07 |
 | 16/11/2026 | Web comercial y plataforma en proyectos y despliegues separados, mismo monorepo cuando arranque F0 | `02-arquitectura.md` §1 y §8 |
 | 16/11/2026 | `PLATFORM_DOMAIN = cubierto.site`; panel en `app.cubierto.site` | `02-arquitectura.md` §4 |
 | 16/11/2026 | Un solo panel; desde la web del local, `/panel` redirige y hay enlace "Acceso del equipo" en el pie | PLT-11, `02-arquitectura.md` §5 |
@@ -136,6 +138,7 @@ Lista de partida; se completa en cada PR que añada una.
 | 28/11/2026 | Dirección pública de la carta: `app.cubierto.site/c/<slug>` (y `/r/<slug>` para reservas) | `modulos/00-plataforma.md` §10 |
 | 28/11/2026 | Un plato puede tener hasta 4 precios con etiqueta (copa / botella, ración / media) | `modulos/02-carta-qr.md` §5 |
 | 28/11/2026 | Se descarta ocultar los precios de la carta (MENU-09): la normativa los exige visibles | `modulos/02-carta-qr.md` MENU-09 |
+| 7/12/2026 | Sin pago anual por ahora | `modulos/05-pagos.md` §2 y §10 |
 
 ## 8. Decisiones pendientes
 
@@ -145,7 +148,7 @@ Las que condicionan el arranque o algo que luego cuesta cambiar. El resto está 
 - [ ] ¿El alta de la web suelta (499 €) incluye el primer mes, como la del pack? (`modulos/05-pagos.md`)
 - [ ] Retención de IRPF en las facturas, según el epígrafe. Gestor. (`modulos/05-pagos.md`)
 - [ ] ¿Periodo de prueba gratuito? ¿Cuánto y para qué módulos? (PLT)
-- [ ] ¿Precio anual con descuento desde el MVP? (PLT)
+- [x] ¿Precio anual con descuento desde el MVP? No, por ahora (7/12/2026)
 - [ ] IA: ¿incluida con presupuesto por local o como extra? (`modulos/04-ia.md`)
 - [ ] ¿Quién compra y renueva el dominio de cada local: el cliente o Cubierto? (`modulos/01-webs.md`)
 
@@ -169,6 +172,7 @@ Las que condicionan el arranque o algo que luego cuesta cambiar. El resto está 
 - [ ] ¿Se piden alergias en el formulario público de reservas? Implica datos de salud. (`modulos/03-reservas.md`)
 - [ ] Recordatorio: ¿24 h antes o a una hora fija del día anterior? (`modulos/03-reservas.md`)
 - [ ] Email de reseña (RES-19): validar con el abogado el borrador legal. (`modulos/03-reservas.md`)
+- [ ] RGPD (PLT-10): política de privacidad de las reservas, información del formulario y contrato de encargo, con el abogado. (`modulos/00-plataforma.md`)
 
 ## 9. Orden de construcción
 

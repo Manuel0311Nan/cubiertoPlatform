@@ -7,6 +7,7 @@ import { requireOwner } from "@/modules/tenancy/panel";
 import { MODULE_KEYS } from "@/modules/tenancy/domain/modules";
 import { reportException } from "@/observability/report";
 import { setModuleOverride } from "./application/admin";
+import { addModule, cancelPlan, resumePlan, scheduleRemoval, undoRemoval, type ChangeResult } from "./application/changes";
 import { openCustomerPortal, payPendingCheckout, startCheckout } from "./application/checkout";
 import { defaultBillingDeps } from "./application/deps";
 
@@ -38,6 +39,55 @@ export async function openCustomerPortalAction(): Promise<void> {
     reportException(error, { tenantId, tags: { billing: "portal" } });
   }
   redirect(url ?? `${PLAN_PATH}?portal=error`);
+}
+
+const moduleSchema = z.enum(MODULE_KEYS);
+
+/** Vuelta a Plan y factura con el resultado del cambio (BILL-04 a BILL-06). */
+function afterChange(result: ChangeResult): never {
+  if (!result.ok) redirect(`${PLAN_PATH}?error=${result.code}`);
+  if (result.kind === "CHECKOUT") redirect(result.url);
+  redirect(`${PLAN_PATH}?hecho=${result.kind}`);
+}
+
+async function moduleChange(
+  formData: FormData,
+  run: (input: { tenantId: string; module: z.infer<typeof moduleSchema>; actorUserId: string }) => Promise<ChangeResult>,
+): Promise<never> {
+  const panel = await requireOwner();
+  const parsed = moduleSchema.safeParse(formData.get("module"));
+  if (!parsed.success) redirect(PLAN_PATH);
+  afterChange(await run({ tenantId: panel.membership.tenantId, module: parsed.data, actorUserId: panel.user.id }));
+}
+
+/** BILL-04: "Añadir" un módulo, tras confirmar el importe. Solo el OWNER. */
+export async function addModuleAction(formData: FormData): Promise<void> {
+  const deps = await defaultBillingDeps();
+  await moduleChange(formData, (input) => addModule(input, deps));
+}
+
+/** BILL-06: "Quitar" un módulo al final del periodo, tras confirmar. */
+export async function removeModuleAction(formData: FormData): Promise<void> {
+  const deps = await defaultBillingDeps();
+  await moduleChange(formData, (input) => scheduleRemoval(input, deps));
+}
+
+/** BILL-06: deshacer la baja de un módulo. */
+export async function undoRemovalAction(formData: FormData): Promise<void> {
+  const deps = await defaultBillingDeps();
+  await moduleChange(formData, (input) => undoRemoval(input, deps));
+}
+
+/** BILL-06: darse de baja de todo al final del periodo. */
+export async function cancelPlanAction(): Promise<void> {
+  const panel = await requireOwner();
+  afterChange(await cancelPlan({ tenantId: panel.membership.tenantId, actorUserId: panel.user.id }, await defaultBillingDeps()));
+}
+
+/** BILL-06: deshacer la baja de todo. */
+export async function resumePlanAction(): Promise<void> {
+  const panel = await requireOwner();
+  afterChange(await resumePlan({ tenantId: panel.membership.tenantId, actorUserId: panel.user.id }, await defaultBillingDeps()));
 }
 
 const tenantIdSchema = z.string().trim().min(1).max(64);

@@ -1,6 +1,6 @@
 # Progreso de la plataforma
 
-**Última actualización:** 7/12/2026 (F3: recordatorio por WhatsApp y enlace de reservas para Google)
+**Última actualización:** 7/12/2026 (ola 4: widget de reservas, RES-07, y RGPD, PLT-10)
 
 Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se han tomado por el camino. Se actualiza en cada PR que añada o cambie funcionalidad (CLAUDE.md §9).
 
@@ -11,7 +11,7 @@ Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se ha
 | Fase | Contenido | Estado |
 |---|---|---|
 | **F0** Fundaciones | Monorepo, base de datos, entrada, alta de locales, panel, datos del local, mesas, equipo, base de IA, CI y Sentry | ✅ Hecha (faltan pasos de configuración, abajo) |
-| **F2** Carta QR | `MENU-*` y, al final, la página mínima del local (WEB-16) | 🟡 En curso: editor y carta pública hechos |
+| **F2** Carta QR | `MENU-*` y, al final, la página mínima del local (WEB-16) | ✅ Hecha (8/12/2026: página mínima del local, WEB-16) |
 | **F3** Reservas | `RES-*`, empezando por RES-12 | 🟡 En curso: núcleo hecho (turnos, disponibilidad, reservar sin overbooking) |
 | **Antes del piloto** | Stripe, RGPD, superadmin completo, panel instalable | 🟡 En curso: cobro mínimo con Stripe hecho |
 | **F1** Webs | "Mi web" con visitas, plantilla, API pública | ⏳ Pendiente |
@@ -199,8 +199,14 @@ Dirección pública decidida el 28/11/2026: `app.cubierto.site/c/<local>`.
 - Migración `20261207000000_ola3` (la trae el hilo del plano, RES-16): `MenuItem.imageKey`, `MenuItem.keepName` y `Translation` con RLS.
 - **Falta para usarla con clientes:** `ANTHROPIC_API_KEY` en producción y pasar `pnpm ai:eval menu.translate` contra el modelo real.
 
-### Siguiente en F2
-1. Página mínima del local (WEB-16).
+#### Página mínima del local · WEB-16 (ola 4, rama `feat/web-16-pagina-minima`, 8/12/2026)
+- **`<slug>.cubierto.site`** (en local, `casa-brezo.localhost:3000`): si el local no tiene web publicada, una página con nombre, dirección, botones (Reservar mesa, Ver la carta, Reservar por WhatsApp y Llamar, según sus módulos y sus datos), horario agrupado por días ("Martes a jueves · 13:00–16:00"), "Dónde estamos" con enlace a Google Maps y "Acceso del equipo" (PLT-11). Lleva JSON-LD `Restaurant` y se indexa: es el enlace para la ficha de Google. La acción principal es reservar; sin reservas, la carta; sin ninguna, llamar.
+- **Web publicada:** con la ficha de la web en `LIVE`, dominio y el módulo `SITE` en uso, redirección permanente a `https://<dominio>/`. **Es un 308, no un 301:** Next.js solo da 307/308 desde una página y Google los trata igual que 301/302. En pausa, en construcción o sin `SITE`, vuelve la página mínima.
+- Solo la raíz del subdominio: el resto de rutas da la 404 genérica y `/panel` sigue redirigiendo al panel (PLT-11). El middleware reescribe la raíz a la ruta interna `/sitio-local/<slug>`, que desde `app.` da 404 (el slug sale del host, nunca del navegador).
+- **Superadmin:** tarjeta "Web del local" en la ficha (`/admin/locales/<id>`): adónde lleva hoy el subdominio, dominio de la web y estado (En construcción, Publicada, En pausa). Publicada exige dominio; el dominio se normaliza (sin `https://` ni rutas), no puede ser de `cubierto.site` ni de otro local, y el cambio queda en `AuditLog` (`website.update`). `liveAt` se fija la primera vez que se publica (WEB-17 paso 5).
+- **Caché:** el local del slug, 5 minutos; sus datos, con la etiqueta `tenant:<id>:site`, que se invalida al guardar los datos o el horario del local y la ficha de la web.
+- Modelo `Website` (01-webs §5) solo con lo que usa WEB-16: `primaryDomain`, `status`, `liveAt`. Repositorio, proyecto de Vercel, Deploy Hook y Umami llegan con WEB-14 y WEB-17. Migración `20261208000000_ola4`, que trae también `PendingModuleChange` para las bajas de módulos (BILL-06, hilo del cobro).
+- Código: `modules/sites/`, `app/(sites)/sitio-local/[slug]`, `middleware.ts`.
 
 ## F3 · Reservas · pendiente
 RES-12 (sin overbooking) primero; después reservar desde la web y el widget, emails, cancelación por enlace, vista del día, plano de sala, clientes, lista de espera y WhatsApp. Aquí llegan el barrido del outbox desde el panel, el cron diario y los recordatorios, el email de reseña (RES-19) y la confirmación y el recordatorio por WhatsApp (RES-20, necesita el VPS con n8n).
@@ -215,6 +221,15 @@ RES-12 (sin overbooking) primero; después reservar desde la web y el widget, em
 - **Clientes** (`/panel/clientes`, RES-13): búsqueda por nombre, teléfono (también con espacios o a trozos) o email, sin datos de salud. Ficha con contacto, visitas, no presentados, alergias (solo con consentimiento), notas internas e historial de reservas. "Anonimizar cliente", solo OWNER: borra nombre, teléfono, email, notas, alergias y los comentarios de sus reservas, y conserva las reservas.
 - **Avisos al comensal:** confirmar una pendiente o una de la lista de espera, rechazarla o cancelar una confirmada devuelve qué aviso toca (`confirmed`, `rejected`, `cancelled`). Se guarda en el outbox dentro de la misma transacción (ver "Avisos de reservas", abajo).
 - Sin migración nueva ni dependencias nuevas. 25 tests nuevos (incluido aislamiento entre locales y 10 confirmaciones a la vez desde la lista de espera por el último hueco).
+
+#### Plano sobre una foto del local · RES-21 (7/12/2026, rama `feat/res-16-plano-foto`)
+- **Ajustes → Plano** (`/panel/ajustes/plano`, solo OWNER con reservas): zonas del local ("Sala", "Terraza"; hasta 10, nombre único), crear, renombrar y borrar (borrado lógico con `FloorZone.deletedAt`; sus mesas pasan a "Sin colocar", ninguna se borra).
+- **Foto de cada zona:** el navegador la reduce y pasa una HEIC a JPEG (`shrinkImage`); el servidor la gira, la deja en 2000 px de lado mayor y la guarda en WebP sin metadatos con el módulo común `modules/media` (R2 en producción, disco en `pnpm dev`, memoria en tests). En la base va la clave (`photoKey`) con su ancho y alto. Cambiarla no mueve las mesas y borra la anterior del almacén. Sin almacén (una preview sin claves de R2) el campo no sale y el plano va sobre cuadrícula.
+- **Colocar mesas:** editor en SVG con eventos de puntero, sin Konva ni dependencias nuevas. Tocar una mesa de "Sin colocar" y luego la foto (o "Ponerla en el centro"), arrastrar, flechas del teclado (10 o 50 unidades), forma, más pequeña / más grande, girar 15° y "Quitar del plano". Deshacer y rehacer (50 pasos, Ctrl+Z), aviso al salir con cambios y "Guardar plano" en una transacción que valida mesas del local y activas, giro en múltiplos de 15° y centros dentro del lienzo de la zona (1000 de lado mayor, en la proporción de la foto; 1000 × 625 sin foto).
+- **Sala** (`/panel/sala`, OWNER y STAFF): día, turno y hora (por defecto el turno en marcha y la hora actual redondeada a su hueco), pestaña por zona, foto atenuada y cada mesa con su estado por color y texto: ocupada, llega pronto (60 min), reservada más tarde en el turno o libre. Tocar una mesa abre su ficha con las reservas del turno y las acciones de la sala; "Sin mesa" asigna mesa a las reservas del turno que no la tienen; totales y lista de mesas debajo (lo que mejor se lee en el móvil). Funciona sin JavaScript (todo va en la dirección) y se refresca como la vista del día.
+- **Migración común de la ola 3** (`20261207000000_ola3`): `FloorZone.photoKey` y `deletedAt` (`photoUrl` queda sin uso hasta una migración que la quite), y para la carta `MenuItem.imageKey`, `MenuItem.keepName` y la tabla `Translation` con RLS.
+- 16 tests nuevos (estados por hora, turno por defecto, foto de 4000 × 3000 a 2000 × 1500 sin metadatos, guardado que no deja nada a medias, borrar zona y aislamiento entre locales).
+- Código: `modules/venue/{domain,application}/floor.ts`, `venue/floor-actions.ts`, `venue/ui/{floor-editor,zone-photo-form}.tsx`, `modules/reservations/{domain/floor-status,application/floor-view,ui/floor-plan}`, `app/(panel)/panel/(shell)/{sala,ajustes/plano}`.
 
 #### Avisos de reservas · RES-03 a RES-06, RES-19, PLT-08 (4/12/2026, rama `feat/res-03-avisos`)
 - **Al reservar (RES-03, RES-04):** el evento `reservation.created` sale justo después del commit (`after()`). Email al comensal ("Reserva confirmada" o "Hemos recibido tu solicitud") con fecha, hora, personas, código, política, dirección con mapa y enlace para cancelar; aviso al local solo de las reservas online (web y widget), al email del local o, si no tiene, a los OWNER, con los datos del comensal y el enlace al panel.
@@ -237,6 +252,14 @@ RES-12 (sin overbooking) primero; después reservar desde la web y el widget, em
 - **Sin cambios de esquema** (las columnas estaban en la migración de reservas) ni dependencias nuevas. 20 tests nuevos (incluido aislamiento del cupo entre locales).
 - Código: `modules/reservations/{domain,application}/whatsapp.ts`, `notifications/domain/whatsapp.ts`, `notifications/infra/whatsapp-sender.ts`, `notifications/application/handlers/whatsapp.ts`, `app/api/webhooks/n8n`, `ui/forms/copy-button.tsx`.
 
+#### Widget de reservas para la web del local · RES-07 (7/12/2026, rama `feat/plt-10-rgpd`)
+- **`app.<dominio>/embed.js`:** por cada `<script data-restaurant="<slug>">` de la página mete un iframe a `/r/<slug>?embed=1` justo detrás (varios por página). La página embebida manda su altura con `postMessage` en cada cambio (`ResizeObserver`) y el script solo la acepta si viene de la plataforma y de su propio iframe (entre 320 y 6000 px). ES5, sin dependencias, cacheado una hora.
+- **Color de marca:** `data-color="#rrggbb"` en el snippet (opcional). Pinta el botón principal con texto en tinta o blanco según el contraste; el contorno de foco solo toma el color si se ve sobre el fondo. Va en la dirección del iframe (`color=`) y se arrastra en cada paso, como `embed=1`.
+- **Dentro del iframe:** sin `min-h-dvh`, WhatsApp se abre en otra pestaña y las reservas entran con `source = WIDGET` (ya estaba).
+- **Ajustes → Reservas → "Reservas dentro de tu web":** el código con un `<noscript>` que enlaza a la página de reservas y "Copiar código".
+- **Clickjacking:** `/panel`, `/admin`, `/entrar` e `/invitacion` mandan `frame-ancestors 'none'` y `X-Frame-Options: DENY`; reservas y carta se pueden embeber.
+- Código: `modules/reservations/domain/widget.ts`, `ui/embed-resizer.tsx`, `app/embed.js/route.ts`. 6 tests.
+
 ## Antes del piloto · en curso
 
 ### Hecho
@@ -251,8 +274,31 @@ Todo en modo de prueba de Stripe. Pasar a real depende de Manuel: cuenta, gestor
 - **Superadmin (PLT-09 y BILL-12, mínimo):** columna "Pago" y "Necesita tu atención" en la lista de locales; ficha del local (`/admin/locales/<id>`) con plan, cuota, cupón, última factura, enlace al cliente en Stripe, enlace de pago pendiente y "Generar otro enlace", y por módulo "Suspender", "Activar sin pago" o "Volver al estado del pago", con motivo y registro en auditoría.
 - Código: `modules/billing/`, `app/api/webhooks/stripe`, `app/(panel)/panel/(shell)/ajustes/plan`, `app/(admin)/admin/locales/[tenantId]`. Migración `20261206000000_billing`.
 
+#### Panel instalable · PLT-12 (ola 4, rama `feat/web-16-pagina-minima`, 8/12/2026)
+- `app.cubierto.site/manifest.webmanifest`: "Cubierto", `start_url` `/panel`, `display: standalone`, colores de marca e iconos de `public/brand` (192, 512, SVG y uno `maskable`). Solo lo enlazan la entrada y el panel: la carta, las reservas y la página del local no ofrecen instalar el panel (por eso es una ruta y no `app/manifest.ts`, que Next enlazaría en todas las páginas).
+- Al abrirla instalada: sin sesión, la entrada; con sesión, "Hoy" del local activo (lo que ya hacía `/panel`).
+- **Sin conexión:** `public/sw.js` (se registra en producción y previews, no en `pnpm dev`) solo atiende navegaciones: va a la red y, si falla, enseña `public/sin-conexion.html` ("Sin conexión", Reintentar, se recarga sola al volver la red). No guarda páginas ni datos; si se cambia, subir `VERSION`.
+
+#### RGPD de comensales y usuarios · PLT-10 (7/12/2026, rama `feat/plt-10-rgpd`)
+Los textos legales son un borrador **pendiente del abogado**; lo que falta va entre corchetes y se ve así en la página.
+- **Superadmin → RGPD** (`/admin/rgpd`): buscar por email o teléfono en todos los locales (por Server Action: el dato no va en la dirección). Por comensal, "Descargar datos" (JSON) y "Anonimizar" con referencia de la petición obligatoria; por usuario del panel, "Descargar datos". Lista de locales dados de baja con la fecha en que se anonimizan o se anonimizaron.
+- **Auditoría** sin emails ni teléfonos: `gdpr.customer_exported`, `gdpr.user_exported`, `customer.anonymized` (también al anonimizar desde la ficha del local, RES-13) y `gdpr.tenant_anonymized`.
+- **Locales dados de baja:** todos los módulos en `CANCELED` y 90 días desde el último cambio → el cron diario anonimiza comensales, comentarios y notas de las reservas, emails de las invitaciones y su rastro en auditoría y outbox. Una vez por baja.
+- **Comensal:** información básica junto a la casilla de privacidad del formulario y política del local en `/r/<slug>/privacidad` (no indexada; solo los usos que el local tiene activos).
+- **Contrato de encargo:** índice en `anexos/encargo-tratamiento.md`, sin texto.
+- Sin migración ni dependencias nuevas. 14 tests nuevos (aislamiento entre locales incluido) y la auditoría comprobada en el test de RES-13.
+- Código: `modules/privacy/`, `app/(admin)/admin/rgpd`, `app/(public)/r/[slug]/privacidad`, `i18n/es-rgpd.ts`.
+
+#### Añadir y quitar módulos, pack automático y bajas · BILL-04, 05 y 06 (rama `feat/bill-04-modulos`, 7/12/2026)
+
+- **Tus módulos (BILL-04):** en Ajustes → Plan y factura, cada módulo sale como "Incluido" (con "Quitar"), con su precio y "Añadir", "Funciona hasta el …" (con "Mantener") o "Incluido sin coste" (cortesía). Cada cambio pide confirmación en la misma página, con la cuota nueva, y funciona sin JavaScript. La web no se añade sola: se pide. Sin suscripción, "Añadir" lleva al Checkout del alta.
+- **Pack automático (BILL-05):** con tres módulos la suscripción tiene un único item `pack_monthly`; al quitar uno, pasa a los dos que quedan a precio suelto al final del periodo.
+- **Bajas (BILL-06):** `PendingModuleChange` con la fecha de fin del periodo. El cron diario (`runModuleChangeTasks` en `/api/cron/daily`, solo con Stripe configurado) las quita en Stripe sin prorrateo 48 h antes y deja el módulo en `CANCELED` pasada la fecha; hasta entonces funciona. Quitar el último módulo es la baja de todo (`cancel_at_period_end`), con "Seguir con mi plan" para deshacerla.
+- **Stripe:** dos llamadas nuevas en `BillingGateway` (`updateSubscriptionItems`, `setCancelAtPeriodEnd`), siempre fuera de transacción y con clave de idempotencia. Tests con el Stripe falso: 26 nuevos (`domain/changes.test.ts`, `application/changes.test.ts`), incluido el de aislamiento.
+- **Decisiones a confirmar:** ver 05-pagos §10 (web desde el panel, pack sin alta al añadir, bajas 48 h antes en Stripe). Pago anual aparcado. Veri\*factu: diseño en BILL-13 y aplazamiento al 6/10/2028 (RDL 43/2026, pendiente de convalidar).
+
 ### Pendiente
-RGPD (PLT-10), resto del superadmin (PLT-09: búsqueda, impersonación), panel instalable (PLT-12), BILL-04 a BILL-06 (añadir y quitar módulos desde el panel, pack automático, bajas de un módulo), BILL-11 sobre una suscripción viva, BILL-13 (Veri\*factu) y los efectos de `SUSPENDED` que pide 00-plataforma §6 (503 del módulo en lo público y panel en solo lectura: hoy el módulo suspendido simplemente desaparece, como uno no contratado).
+Textos legales de PLT-10 (abogado), resto del superadmin (PLT-09: búsqueda, impersonación), BILL-11 sobre una suscripción viva, BILL-12 completo, BILL-13 (Veri\*factu, diseño en 05-pagos) y los efectos de `SUSPENDED` que pide 00-plataforma §6 (503 del módulo en lo público y panel en solo lectura: hoy el módulo suspendido simplemente desaparece, como uno no contratado).
 
 ## F1 · Webs · pendiente
 "Mi web" en el panel con estado y visitas (WEB-15), plantilla Astro, API pública (WEB-13), ficha de la web en el superadmin (WEB-14) y formulario de contacto (FORM-*).
@@ -305,6 +351,12 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 | 5/12 | `incomplete` (SEPA rechazado en el alta) cuenta como `PAST_DUE` | Tabla de 05-pagos §5: periodo de gracia |
 | 5/12 | Aceptar condiciones en Checkout queda tras `STRIPE_REQUIRE_TERMS` | Stripe exige su URL en la cuenta y los textos están pendientes del abogado |
 | 5/12 | El portal se busca por metadatos (`cubierto_portal_v1`) en vez de `STRIPE_PORTAL_CONFIGURATION_ID` | Lo crea el seed: una variable menos y vale igual en prueba y en real |
+| 7/12 | Primera versión del plano: sobre una foto del local (RES-21), con editor en SVG y sin Konva | El dueño reconoce su sala a la primera y no hace falta dibujar barra ni paredes; mover, girar y cambiar el tamaño con botones no necesita Konva. El editor completo de RES-16 queda para después |
+| 7/12 | Borrar una zona del plano es un borrado lógico y deja sus mesas en "Sin colocar" | CLAUDE.md §11; una mesa no se borra nunca (QR impresos) |
+| 7/12 | El color de marca del widget va en el snippet (`data-color`), no en la base de datos | Aún no está decidido dónde se guardan los colores de cada local; el snippet lo pega quien hace la web y ya sabe el color |
+| 7/12 | Un local está "dado de baja" cuando todos sus módulos están en `CANCELED`; los 90 días cuentan desde el último | Sin columna nueva: `TenantModule.updatedAt` solo cambia cuando cambia el estado. Un módulo en cortesía o suspendido no es baja |
+| 7/12 | La búsqueda RGPD va por Server Action y no por la dirección | El email o el teléfono de quien pide sus datos no queda en el historial ni en los logs de Vercel |
+| 7/12 | "Reservada" como cuarto estado de la mesa en la sala: tiene una reserva más tarde en el turno | Con la vista por turno, el personal quiere saber qué mesas no puede dar a un walk-in aunque ahora estén libres |
 
 ## Decisiones pendientes que afectan a lo construido
 - Módulos activos sin pago en el alta (PLT-01): ahora es una opción ("Sin pago, cortesía") junto a las de pago.
@@ -313,7 +365,8 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 - Resend en las previews: clave aparte o sin envío.
 - Recordatorios de reservas: el día anterior a la hora del turno, o el mismo día (RES-05).
 - IA: si va incluida en los módulos o se vende aparte, y si el local ve su consumo (04-ia.md §8).
-- Colores y logo de cada local en su carta (y después en reservas): dónde se fijan. De momento, un tema cálido común (`diseno/README.md` §2).
+- Colores y logo de cada local en su carta (y después en reservas): dónde se fijan. De momento, un tema cálido común (`diseno/README.md` §2); el widget de reservas lo toma del snippet (`data-color`).
+- Textos legales de PLT-10 (política de privacidad de reservas, información del formulario, contrato de encargo) y si se guardan razón social y NIF del local.
 
 ## Infraestructura y operación
 - **Vercel** (Hobby): proyecto de la plataforma con `app.cubierto.site`. Variables necesarias: base de datos, Better Auth, `PLATFORM_DOMAIN`, `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET` (Vercel Cron lo manda a `/api/cron/daily` cada día a las 8:00 UTC). Opcional: `RESERVATION_LINK_SECRET` para firmar los enlaces de cancelar y de baja; sin ella se usa `BETTER_AUTH_SECRET`, y cambiar cualquiera de las dos invalida los enlaces ya enviados. Para la IA (opcional hasta F2): `ANTHROPIC_API_KEY` y `AI_GLOBAL_BUDGET_EUR`, solo en producción; las previews usan siempre el proveedor simulado.

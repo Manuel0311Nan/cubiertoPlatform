@@ -55,6 +55,16 @@ describe("PLT §5 · resolución de tenant en app.<PLATFORM_DOMAIN>", () => {
     expect(resolveRequestContext(prod("app.cubierto.site", "/administrar"))).toEqual({ kind: "platform" });
   });
 
+  test("WEB-16: la ruta interna de la página mínima no se abre desde app. (el slug sale del host)", () => {
+    expect(resolveRequestContext(prod("app.cubierto.site", "/sitio-local/casa-brezo"))).toEqual({ kind: "not-found" });
+    expect(resolveRequestContext(prod("app.cubierto.site", "/sitio-local"))).toEqual({ kind: "not-found" });
+  });
+
+  test("PLT-12: el manifest y el service worker del panel instalable son de la plataforma", () => {
+    expect(resolveRequestContext(prod("app.cubierto.site", "/manifest.webmanifest"))).toEqual({ kind: "platform" });
+    expect(resolveRequestContext(prod("app.cubierto.site", "/sw.js"))).toEqual({ kind: "platform" });
+  });
+
   test("PLT §5: el resto de app. es de la plataforma (entrada, auth, webhooks)", () => {
     expect(resolveRequestContext(prod("app.cubierto.site", "/"))).toEqual({ kind: "platform" });
     expect(resolveRequestContext(prod("app.cubierto.site", "/api/webhooks/stripe"))).toEqual({ kind: "platform" });

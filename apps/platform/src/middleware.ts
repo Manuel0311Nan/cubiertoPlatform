@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { APP_SUBDOMAIN, resolveRequestContext } from "@/modules/tenancy/domain/request-context";
+import { APP_SUBDOMAIN, VENUE_SITE_PATH, resolveRequestContext } from "@/modules/tenancy/domain/request-context";
 
 /**
  * Ruta interna que no existe: reescribir aquí da la 404 genérica (`app/not-found.tsx`) sin
@@ -52,9 +52,12 @@ export function middleware(request: NextRequest) {
       response.headers.set("X-Robots-Tag", "noindex");
       return response;
     }
-    case "venue-site":
-      // WEB-16 (página mínima o 301 a la web del local) llega en su propio PR.
-      return notFound(request);
+    case "venue-site": {
+      // WEB-16: la raíz es la página mínima del local (o la redirección a su web, que decide la
+      // página con la base de datos). El resto de rutas del subdominio no existen.
+      if (request.nextUrl.pathname !== "/") return notFound(request);
+      return NextResponse.rewrite(new URL(`${VENUE_SITE_PATH}/${context.slug}`, request.url));
+    }
     case "not-found":
       return notFound(request);
     default:

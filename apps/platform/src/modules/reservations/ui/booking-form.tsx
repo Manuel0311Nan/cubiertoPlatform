@@ -31,10 +31,12 @@ interface Props {
   reviewRequest: boolean;
   /** RES-20: el local ofrece el recordatorio por WhatsApp y le queda cupo este mes: casilla sin marcar. */
   whatsappReminder: boolean;
+  /** PLT-10: información básica de protección de datos (primera capa) y enlace a la política del local. */
+  privacy: { info: string; href: string };
 }
 
 /** RES-02 · paso 2 de 2 (M6): datos del comensal. Funciona también sin JavaScript. Con `waitlist`, apuntarse a la lista de espera (RES-10). */
-export function BookingForm({ action, venueName, date, time, partySize, embed, summary, changeHref, alternativesHref, policyText, calendarPath, waitlist, reviewRequest, whatsappReminder }: Props) {
+export function BookingForm({ action, venueName, date, time, partySize, embed, summary, changeHref, alternativesHref, policyText, calendarPath, waitlist, reviewRequest, whatsappReminder, privacy }: Props) {
   const [state, formAction] = useActionState<BookingFormState, FormData>(action, { status: "idle", values: { name: "", phone: "", email: "", comment: "", marketing: false, reviewOptOut: false, whatsappOptIn: false } });
   const formRef = useRef<HTMLFormElement>(null);
   const announcerRef = useRef<HTMLDivElement>(null);
@@ -227,11 +229,19 @@ export function BookingForm({ action, venueName, date, time, partySize, embed, s
       </div>
 
       <div className="flex flex-col">
+        <p id="book-privacy-info" className="mb-2 text-[0.8125rem] leading-snug text-[var(--carta-mute)]">
+          {privacy.info}{" "}
+          <a href={privacy.href} target="_blank" rel="noopener" className="link">
+            {t.privacyLink}
+            <span className="sr-only"> {t.opensInNewTab}</span>
+          </a>
+        </p>
         <label className="check">
           <input
             type="checkbox"
             name="privacy"
             required
+            aria-describedby="book-privacy-info"
             aria-invalid={invalid("privacy") ? "true" : "false"}
             data-error="book-privacy-error"
             data-server-invalid={invalid("privacy") ? "true" : undefined}

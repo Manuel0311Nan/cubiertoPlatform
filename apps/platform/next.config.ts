@@ -18,6 +18,15 @@ const nextConfig: NextConfig = {
     // cuerpo de una función de Vercel admite 4,5 MB). El resto de formularios pesan muy poco.
     serverActions: { bodySizeLimit: "4.5mb" },
   },
+  // RES-07: la página de reservas se puede embeber en la web del local (widget). Lo privado no: el
+  // panel, el superadmin y la entrada nunca se pintan dentro de otra web (clickjacking).
+  async headers() {
+    const noFraming = [
+      { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+      { key: "X-Frame-Options", value: "DENY" },
+    ];
+    return ["/panel/:path*", "/admin/:path*", "/entrar/:path*", "/invitacion/:path*"].map((source) => ({ source, headers: noFraming }));
+  },
   // react-pdf (PDF de los QR, MENU-08) carga sus dependencias en Node, sin pasar por el bundler.
   serverExternalPackages: ["@react-pdf/renderer"],
   // Las fuentes de los PDF (QR de MENU-08 y carta en papel de MENU-10) se leen del disco en tiempo de ejecución (modules/menu/infra/print/fonts.ts).

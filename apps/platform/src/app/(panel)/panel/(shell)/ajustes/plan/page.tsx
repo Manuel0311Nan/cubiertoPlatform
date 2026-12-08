@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { es } from "@/i18n/es";
-import { openCustomerPortalAction, payPendingCheckoutAction } from "@/modules/billing/actions";
+import { openCustomerPortalAction, payPendingCheckoutAction, resumePlanAction } from "@/modules/billing/actions";
+import { getModuleOptions, previewAddModule, previewRemoveModule } from "@/modules/billing/application/changes";
 import { getBillingOverview, type SubscriptionView } from "@/modules/billing/application/overview";
 import { formatEuros } from "@/modules/billing/domain/amounts";
 import { ActivatingRefresh } from "@/modules/billing/ui/activating-refresh";
+import { ConfirmAdd, ConfirmCancel, ConfirmRemove, ModuleChanges, parseChangeRequest } from "@/modules/billing/ui/module-changes";
 import { requireOwner } from "@/modules/tenancy/panel";
 import { Alert } from "@/ui/forms/field-error";
 import { SubmitButton } from "@/ui/forms/submit-button";
@@ -24,7 +26,16 @@ function paymentMethodText(subscription: SubscriptionView): string {
   return t.noPaymentMethod;
 }
 
-function PlanCard({ subscription }: { subscription: SubscriptionView }) {
+function PlanCard({
+  subscription,
+  showModules,
+  nextChargeWithVatCents,
+}: {
+  subscription: SubscriptionView;
+  showModules: boolean;
+  /** Con bajas programadas, el próximo cobro ya va sin los módulos que se quitan (BILL-06). */
+  nextChargeWithVatCents: number;
+}) {
   const inTrial = subscription.status === "trialing";
   const discountEnd = subscription.discount?.end ? new Date(subscription.discount.end) : null;
   return (
@@ -40,26 +51,33 @@ function PlanCard({ subscription }: { subscription: SubscriptionView }) {
           <p className="mt-1 text-sm">{t.pilotUntil(subscription.discount.percentOff, discountEnd)}</p>
         ) : null}
       </div>
-      <ul className="flex flex-col divide-y divide-line">
-        {subscription.modules.map((module) => (
-          <li key={module} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
-            <span>
-              <b className="font-[650]">{es.modules[module].name}</b>
-              <span className="block text-sm text-mute">{es.modules[module].detail}</span>
-            </span>
-            <span className="text-sm font-[650] text-bottle">{t.included}</span>
-          </li>
-        ))}
-      </ul>
+      {showModules ? (
+        <ul className="flex flex-col divide-y divide-line">
+          {subscription.modules.map((module) => (
+            <li key={module} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+              <span>
+                <b className="font-[650]">{es.modules[module].name}</b>
+                <span className="block text-sm text-mute">{es.modules[module].detail}</span>
+              </span>
+              <span className="text-sm font-[650] text-bottle">{t.included}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {subscription.cancelAtPeriodEnd ? (
-        <p role="status" className="rounded-xl border-2 border-saffron p-3 text-sm">
-          {t.endsOn(subscription.currentPeriodEnd)}
-        </p>
+        <div className="flex flex-col gap-3 rounded-xl border-2 border-saffron p-3">
+          <p className="text-sm">{t.endsOn(subscription.currentPeriodEnd)}</p>
+          <form action={resumePlanAction}>
+            <SubmitButton className="btn" pendingLabel={`${t.resume}…`}>
+              {t.resume}
+            </SubmitButton>
+          </form>
+        </div>
       ) : (
         <p className="text-sm">
           {inTrial
             ? t.trial(subscription.nextChargeAt)
-            : t.nextCharge(subscription.nextChargeAt, formatEuros(subscription.monthlyWithVatCents))}
+            : t.nextCharge(subscription.nextChargeAt, formatEuros(nextChargeWithVatCents))}
         </p>
       )}
       <p className="text-sm text-mute">{t.noLockIn}</p>
@@ -68,16 +86,42 @@ function PlanCard({ subscription }: { subscription: SubscriptionView }) {
 }
 
 /** BILL-10 · Ajustes → Plan y factura (D18). Solo el OWNER (el layout de Ajustes lo exige). */
-export default async function PlanPage({ searchParams }: { searchParams: Promise<{ pago?: string; portal?: string }> }) {
+export default async function PlanPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ pago?: string; portal?: string; cambio?: string; m?: string; hecho?: string; error?: string }>;
+}) {
   const panel = await requireOwner();
-  const [overview, params] = await Promise.all([getBillingOverview(panel.membership.tenantId), searchParams]);
+  const tenantId = panel.membership.tenantId;
+  const now = new Date();
+  const [overview, params, moduleOptions] = await Promise.all([
+    getBillingOverview(tenantId, now),
+    searchParams,
+    getModuleOptions(tenantId, now),
+  ]);
   const { subscription, pendingCheckout } = overview;
   const activating = params.pago === "ok" && !subscription;
+
+  // BILL-04 a BILL-06: la confirmación de un cambio, con sus importes, sale de la URL (funciona sin JavaScript).
+  const c = es.billing.changes;
+  const request = subscription && moduleOptions?.canChange ? parseChangeRequest(params.cambio, params.m) : null;
+  const addPreview = request?.kind === "add" ? await previewAddModule(tenantId, request.module, now) : null;
+  const removePreview = request?.kind === "remove" ? await previewRemoveModule(tenantId, request.module, now) : null;
+  const previewError = (addPreview?.ok === false ? addPreview.code : null) ?? (removePreview?.ok === false ? removePreview.code : null);
+  const changeError = params.error ? c.errors[params.error] : undefined;
+  const changeDone = params.hecho ? c.done[params.hecho] : undefined;
 
   return (
     <div className="flex max-w-[52rem] flex-col gap-6">
       {params.portal === "error" ? <Alert>{t.portalFailed}</Alert> : null}
       {params.pago === "error" ? <Alert>{t.payFailed}</Alert> : null}
+      {changeError ? <Alert>{changeError}</Alert> : null}
+      {previewError ? <Alert>{c.errors[previewError]}</Alert> : null}
+      {changeDone ? (
+        <p role="status" className="rounded-xl border-2 border-bottle bg-white p-3 text-sm">
+          {changeDone}
+        </p>
+      ) : null}
       {params.pago === "cancelado" && !subscription ? (
         <p role="status" className="rounded-xl border-2 border-line bg-white p-3 text-sm">
           {t.canceled}
@@ -98,7 +142,25 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         </section>
       ) : null}
 
-      {subscription ? <PlanCard subscription={subscription} /> : null}
+      {subscription ? <PlanCard
+          subscription={subscription}
+          showModules={!moduleOptions}
+          nextChargeWithVatCents={
+            moduleOptions?.options.some((option) => option.state === "LEAVING")
+              ? moduleOptions.nextMonthlyWithVatCents
+              : subscription.monthlyWithVatCents
+          }
+        /> : null}
+
+      {request?.kind === "add" && addPreview?.ok && subscription ? (
+        <ConfirmAdd module={request.module} plan={addPreview} periodEnd={subscription.currentPeriodEnd} />
+      ) : null}
+      {request?.kind === "remove" && removePreview?.ok ? (
+        <ConfirmRemove module={request.module} plan={removePreview} pilotDiscount={Boolean(subscription?.discount)} />
+      ) : null}
+      {request?.kind === "cancel" && subscription ? <ConfirmCancel periodEnd={subscription.currentPeriodEnd} /> : null}
+
+      {subscription && moduleOptions ? <ModuleChanges options={moduleOptions} /> : null}
 
       {!subscription && pendingCheckout && !activating ? (
         <section aria-labelledby="pending-title" className="flex flex-col gap-3 rounded-2xl border-2 border-saffron bg-white p-5">

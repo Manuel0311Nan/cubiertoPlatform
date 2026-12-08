@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#1d4a3a" />
+    <title>Sin conexión · Cubierto</title>
+    <!-- PLT-12: la enseña el service worker (sw.js) cuando el panel no carga por falta de red. -->
+    <style>
+      :root {
+        color-scheme: light;
+        --paper: #f7f8f5;
+        --ink: #14281f;
+        --bottle: #1d4a3a;
+        --bottle-ink: #f2f6f3;
+        --mute: #4b6158;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 1.5rem;
+        background: var(--paper);
+        color: var(--ink);
+        font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main { max-width: 26rem; display: flex; flex-direction: column; gap: 1rem; }
+      img { width: 3.5rem; height: 3.5rem; }
+      h1 { margin: 0; font-size: 2rem; line-height: 1.05; letter-spacing: -0.03em; }
+      p { margin: 0; }
+      .mute { color: var(--mute); font-size: 0.9375rem; }
+      a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        align-self: flex-start;
+        min-height: 3rem;
+        padding: 0 1.25rem;
+        border-radius: 0.875rem;
+        background: var(--bottle);
+        color: var(--bottle-ink);
+        font-weight: 700;
+        text-decoration: none;
+      }
+      a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/brand/cubierto-simbolo-color.svg" alt="" width="56" height="56" />
+      <h1>Sin conexión</h1>
+      <p>Este dispositivo no tiene internet ahora mismo, así que no podemos enseñarte el panel.</p>
+      <p>Comprueba el wifi o los datos móviles. Mientras tanto, apunta a mano las reservas que entren por teléfono.</p>
+      <a href="">Reintentar</a>
+      <p class="mute">Cuando vuelva la conexión, esta página se recarga sola.</p>
+    </main>
+    <script>
+      addEventListener("online", () => location.reload());
+    </script>
+  </body>
+</html>

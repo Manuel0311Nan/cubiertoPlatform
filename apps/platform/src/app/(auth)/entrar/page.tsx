@@ -1,13 +1,17 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { redirect } from "next/navigation";
 import { es } from "@/i18n/es";
 import { AFTER_SIGN_IN_PATH } from "@/modules/identity/infra/auth";
 import { getCurrentSession } from "@/modules/identity/session";
 import { SignInForm } from "@/modules/identity/ui/sign-in-form";
+import { RegisterServiceWorker } from "@/ui/panel/installable";
+import { installableMetadata, installableViewport } from "@/ui/panel/installable-metadata";
 
 const t = es.signIn;
 
-export const metadata: Metadata = { title: t.metaTitle };
+// PLT-12: la app instalada sin sesión abre aquí; desde aquí también se puede instalar.
+export const metadata: Metadata = { title: t.metaTitle, ...installableMetadata };
+export const viewport: Viewport = installableViewport;
 
 /** PLT-02 · D5 (ordenador) y M10 (móvil): entrar al panel con un enlace por email. */
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
@@ -17,6 +21,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
 
   return (
     <main className="grid min-h-dvh md:grid-cols-2">
+      <RegisterServiceWorker />
       <aside className="hidden flex-col gap-6 bg-bottle px-14 py-12 text-bottle-ink md:flex">
         {/* eslint-disable-next-line @next/next/no-img-element -- SVG estático de la marca: next/image no aporta nada */}
         <img src="/brand/cubierto-logo-blanco.svg" alt={es.brand.name} width={130} height={34} />

@@ -19,6 +19,8 @@ export interface ReservationVenue {
   name: string;
   timezone: string;
   phone: string | null;
+  /** PLT-10: contacto para ejercer los derechos de protección de datos (política del local). */
+  email: string | null;
   whatsappPhone: string | null;
   addressLine: string | null;
   city: string | null;
@@ -74,7 +76,7 @@ const shiftSelect = {
 export async function readReservationConfig(db: Reader, tenantId: string): Promise<ReservationConfig> {
   const venue = await db.venue.findFirstOrThrow({
     orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, timezone: true, phone: true, whatsappPhone: true, addressLine: true, city: true, googleReviewUrl: true },
+    select: { id: true, name: true, timezone: true, phone: true, email: true, whatsappPhone: true, addressLine: true, city: true, googleReviewUrl: true },
   });
   const [settings, shifts] = await Promise.all([
     db.reservationSettings.findUnique({ where: { tenantId } }),
