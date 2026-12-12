@@ -22,6 +22,8 @@ import {
 } from "../domain/floor";
 import { floorName, TABLES_PATH } from "../domain/tables";
 import { saveLayoutAction, type LayoutState } from "../floor-actions";
+import { TableChairs } from "./floor-chairs";
+import { FloorZoom } from "./floor-zoom";
 
 const t = floorSettings.editor;
 
@@ -76,7 +78,7 @@ const sameLayout = (a: Layout, b: Layout) => JSON.stringify(Object.entries(a).so
 
 function TableShape({ p, label, seats, selected }: { p: Omit<PlacedTable, "id">; label: string; seats: number; selected: boolean }) {
   const common = {
-    className: selected ? "fill-saffron stroke-ink" : "fill-white stroke-ink",
+    className: selected ? "shape fill-[color-mix(in_srgb,var(--saffron)_35%,white)] stroke-ink" : "shape fill-white stroke-mute",
     strokeWidth: selected ? 4 : 2.5,
   };
   const side = Math.min(p.width, p.height);
@@ -86,6 +88,7 @@ function TableShape({ p, label, seats, selected }: { p: Omit<PlacedTable, "id">;
   const font = name.fontSize;
   return (
     <>
+      <TableChairs table={p} seats={seats} className="fill-line" />
       {p.shape === "ROUND" ? (
         <ellipse cx={0} cy={0} rx={p.width / 2} ry={p.height / 2} {...common} />
       ) : (
@@ -109,13 +112,7 @@ function TableShape({ p, label, seats, selected }: { p: Omit<PlacedTable, "id">;
  * tocar una mesa sin colocar y luego la foto, flechas del teclado, y botones para forma, tamaño y giro.
  * Nada se guarda hasta "Guardar plano" (una transacción en el servidor).
  */
-export function FloorEditor({
-  zone,
-  tables,
-}: {
-  zone: { id: string; name: string; canvas: Canvas; photoUrl: string | null };
-  tables: EditorTable[];
-}) {
+export function FloorEditor({ zone, tables }: { zone: { id: string; name: string; canvas: Canvas; photoUrl: string | null }; tables: EditorTable[] }) {
   const initial = useMemo<Layout>(() => {
     const layout: Layout = {};
     for (const table of tables) if (table.floorZoneId === zone.id && table.placement) layout[table.id] = table.placement;
@@ -293,11 +290,15 @@ export function FloorEditor({
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1">
-          <div className="overflow-hidden rounded-2xl border border-line bg-paper">
+          <FloorZoom
+            canvas={canvas}
+            smallestTableSide={placedHere.length ? Math.min(...placedHere.map((table) => Math.min(layout[table.id]!.width, layout[table.id]!.height))) : 0}
+            label={t.canvasLabel(zone.name)}
+          >
             <svg
               ref={svgRef}
               viewBox={`0 0 ${canvas.width} ${canvas.height}`}
-              className={`block h-auto w-full select-none ${placing ? "cursor-crosshair" : ""}`}
+              className={`block h-full w-full rounded-2xl border border-line bg-paper select-none ${placing ? "cursor-crosshair" : ""}`}
               role="group"
               aria-label={t.canvasLabel(zone.name)}
               onClick={onCanvasClick}
@@ -323,7 +324,7 @@ export function FloorEditor({
                     aria-pressed={isSelected}
                     aria-label={t.tableLabel(table.label, table.maxSeats)}
                     transform={`translate(${p.x} ${p.y}) rotate(${p.rotation})`}
-                    className="cursor-grab touch-none outline-none [&:focus-visible>*:first-child]:stroke-bottle [&:focus-visible>*:first-child]:[stroke-width:8]"
+                    className="cursor-grab touch-none outline-none [&:focus-visible_.shape]:stroke-bottle [&:focus-visible_.shape]:[stroke-width:8]"
                     onPointerDown={(event) => onTablePointerDown(event, table.id)}
                     onPointerMove={onTablePointerMove}
                     onPointerUp={onTablePointerEnd}
@@ -337,7 +338,7 @@ export function FloorEditor({
                 );
               })}
             </svg>
-          </div>
+          </FloorZoom>
           {placing && selectedTable ? (
             <p role="status" className="mt-2 rounded-xl border-2 border-saffron bg-saffron/20 p-3 text-sm font-[650]">
               {t.placingHint(selectedTable.label)}{" "}

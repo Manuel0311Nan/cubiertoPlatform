@@ -136,4 +136,20 @@ export const floorView = {
   noName: "Sin nombre",
   people,
   notes: "Notas",
+  timesLabel: "Hora del turno",
+  photoShow: "Ver la foto del local",
+  photoHide: "Quitar la foto",
+  pickHint: "Toca una mesa del plano para ver sus reservas.",
+  sideLabel: "Mesa elegida y reservas sin mesa",
+  at: (time: string) => `A las ${time}`,
+} as const;
+
+/** RES-21 · tamaño del plano en pantalla (Sala y Ajustes → Plano). */
+export const floorZoom = {
+  label: "Tamaño del plano",
+  smaller: "Plano más pequeño",
+  bigger: "Plano más grande",
+  fit: "Ajustar",
+  value: (percent: number) => `${percent} %`,
+  swipe: "Desliza el plano para verlo entero.",
 } as const;
