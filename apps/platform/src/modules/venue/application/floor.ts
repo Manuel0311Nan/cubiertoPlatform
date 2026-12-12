@@ -18,6 +18,8 @@ export interface FloorZoneView {
 export interface FloorTableView {
   id: string;
   label: string;
+  /** Nombre corto para el plano (Ajustes → Mesas); null = se pinta `label`. */
+  floorLabel: string | null;
   /** Texto libre de Ajustes → Mesas ("Terraza"): ayuda a elegir zona, no la decide. */
   zone: string | null;
   minSeats: number;
@@ -63,6 +65,7 @@ export async function getFloorPlan(tenantId: string): Promise<FloorPlan> {
       select: {
         id: true,
         label: true,
+        floorLabel: true,
         zone: true,
         minSeats: true,
         maxSeats: true,

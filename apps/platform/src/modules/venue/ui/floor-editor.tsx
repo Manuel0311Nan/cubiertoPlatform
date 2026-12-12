@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import Link from "next/link";
 import { floorSettings } from "@/i18n/es-plano";
 import { Alert } from "@/ui/forms/field-error";
 import { SubmitButton } from "@/ui/forms/submit-button";
@@ -8,6 +9,7 @@ import {
   clampCenter,
   clampSide,
   defaultSize,
+  fitTableLabel,
   MOVE_STEP,
   MOVE_STEP_LARGE,
   rotate,
@@ -18,6 +20,7 @@ import {
   type PlacedTable,
   type TableShapeValue,
 } from "../domain/floor";
+import { floorName, TABLES_PATH } from "../domain/tables";
 import { saveLayoutAction, type LayoutState } from "../floor-actions";
 
 const t = floorSettings.editor;
@@ -25,6 +28,8 @@ const t = floorSettings.editor;
 export interface EditorTable {
   id: string;
   label: string;
+  /** Nombre corto para el plano (Ajustes → Mesas); null = se pinta `label`. */
+  floorLabel: string | null;
   maxSeats: number;
   /** Zona en la que está guardada ahora (null = sin colocar). */
   floorZoneId: string | null;
@@ -75,8 +80,10 @@ function TableShape({ p, label, seats, selected }: { p: Omit<PlacedTable, "id">;
     strokeWidth: selected ? 4 : 2.5,
   };
   const side = Math.min(p.width, p.height);
-  const font = Math.max(14, Math.min(28, side / 2.8));
   const small = Math.max(11, Math.min(20, side / 4.2));
+  // Un nombre largo se achica y, si aun así no cabe, se corta con "…": nunca se monta sobre otra mesa.
+  const name = fitTableLabel(label, p, Math.max(14, Math.min(28, side / 2.8)));
+  const font = name.fontSize;
   return (
     <>
       {p.shape === "ROUND" ? (
@@ -84,9 +91,10 @@ function TableShape({ p, label, seats, selected }: { p: Omit<PlacedTable, "id">;
       ) : (
         <rect x={-p.width / 2} y={-p.height / 2} width={p.width} height={p.height} rx={6} {...common} />
       )}
+      {name.truncated ? <title>{label}</title> : null}
       <g transform={`rotate(${-p.rotation})`}>
         <text textAnchor="middle" dominantBaseline="central" y={-small * 0.45} fontSize={font} fontWeight={750} className="fill-ink">
-          {label}
+          {name.text}
         </text>
         <text textAnchor="middle" dominantBaseline="central" y={font * 0.7} fontSize={small} className="fill-ink">
           {t.seatsShort(seats)}
@@ -324,7 +332,7 @@ export function FloorEditor({
                     onKeyDown={(event) => onTableKeyDown(event, table.id)}
                     onFocus={() => setSelected(table.id)}
                   >
-                    <TableShape p={p} label={table.label} seats={table.maxSeats} selected={isSelected} />
+                    <TableShape p={p} label={floorName(table)} seats={table.maxSeats} selected={isSelected} />
                   </g>
                 );
               })}
@@ -384,6 +392,14 @@ export function FloorEditor({
                 <button type="button" className="btn min-h-11 self-start px-3 text-sm" onClick={() => unplace(selectedTable.id)}>
                   {t.unplace}
                 </button>
+                {fitTableLabel(floorName(selectedTable), selectedPlacement, 28).truncated ? (
+                  <p className="text-[0.8125rem] text-mute">
+                    {t.nameTooLong}{" "}
+                    <Link href={`${TABLES_PATH}?editar=${selectedTable.id}`} className="link">
+                      {t.nameTooLongLink}
+                    </Link>
+                  </p>
+                ) : null}
                 <p className="text-[0.8125rem] text-mute">{t.keyboardHelp}</p>
               </>
             ) : (

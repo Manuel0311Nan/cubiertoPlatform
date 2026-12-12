@@ -16,8 +16,8 @@ async function tenant() {
   return created.id;
 }
 
-async function table(tenantId: string, label: string) {
-  const result = await createTable(tenantId, { label, zone: null, minSeats: 1, maxSeats: 4 });
+async function table(tenantId: string, label: string, floorLabel: string | null = null) {
+  const result = await createTable(tenantId, { label, floorLabel, zone: null, minSeats: 1, maxSeats: 4 });
   if (!result.ok) throw new Error(result.code);
   return result.id;
 }
@@ -51,11 +51,11 @@ describe("RES-21 · zonas, foto y mesas del plano", () => {
   test("RES-21: guarda las mesas colocadas; las que ya no vienen vuelven a Sin colocar", async () => {
     const id = await tenant();
     const sala = await zone(id);
-    const [m1, m2] = [await table(id, "1"), await table(id, "2")];
+    const [m1, m2] = [await table(id, "1"), await table(id, "Terraza grande 2", "T2")];
     expect(await saveZoneLayout(id, sala, [at(m1), { ...at(m2, 400, 300), rotation: 45, shape: "RECT", width: 100 }])).toEqual({ ok: true });
     let plan = await getFloorPlan(id);
     expect(plan.zones).toEqual([expect.objectContaining({ id: sala, name: "Sala", photo: null, canvas: { width: 1000, height: 625 } })]);
-    expect(plan.tables.find((t) => t.id === m2)).toMatchObject({ floorZoneId: sala, x: 400, y: 300, rotation: 45, shape: "RECT", width: 100 });
+    expect(plan.tables.find((t) => t.id === m2)).toMatchObject({ floorZoneId: sala, floorLabel: "T2", x: 400, y: 300, rotation: 45, shape: "RECT", width: 100 });
 
     expect(await saveZoneLayout(id, sala, [at(m2, 410, 300)])).toEqual({ ok: true });
     plan = await getFloorPlan(id);

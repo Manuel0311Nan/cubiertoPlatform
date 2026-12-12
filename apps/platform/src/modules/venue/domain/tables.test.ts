@@ -1,11 +1,23 @@
 import { describe, expect, test } from "vitest";
 import { newQrToken } from "./qr-token";
-import { compareTables, invalidTableFields, qrFingerprint, tableInputSchema } from "./tables";
+import { compareTables, floorName, invalidTableFields, qrFingerprint, tableInputSchema } from "./tables";
 
 describe("PLT-05 · mesas", () => {
   test("PLT-05: etiqueta, zona y plazas mínimas y máximas", () => {
-    expect(tableInputSchema.parse({ label: " 5 ", zone: " Terraza ", minSeats: "2", maxSeats: "4" })).toEqual({ label: "5", zone: "Terraza", minSeats: 2, maxSeats: 4 });
+    expect(tableInputSchema.parse({ label: " 5 ", zone: " Terraza ", minSeats: "2", maxSeats: "4" })).toEqual({ label: "5", floorLabel: null, zone: "Terraza", minSeats: 2, maxSeats: 4 });
     expect(tableInputSchema.parse({ label: "Barra", zone: "", minSeats: "1", maxSeats: "1" }).zone).toBeNull();
+  });
+
+  test("RES-21: nombre en el plano opcional, de hasta 8 caracteres; vacío = se pinta la etiqueta", () => {
+    const base = { label: "Terraza grande 12", zone: "", minSeats: "2", maxSeats: "4" };
+    expect(tableInputSchema.parse({ ...base, floorLabel: " T12 " }).floorLabel).toBe("T12");
+    expect(tableInputSchema.parse({ ...base, floorLabel: "  " }).floorLabel).toBeNull();
+    expect(tableInputSchema.parse(base).floorLabel).toBeNull();
+    const long = tableInputSchema.safeParse({ ...base, floorLabel: "Terraza12" });
+    expect(long.success).toBe(false);
+    if (!long.success) expect(invalidTableFields(long.error)).toEqual(["floorLabel"]);
+    expect(floorName({ label: "Terraza grande 12", floorLabel: "T12" })).toBe("T12");
+    expect(floorName({ label: "5", floorLabel: null })).toBe("5");
   });
 
   test("PLT-05: plazas máximas por debajo de las mínimas, sin etiqueta o fuera de rango → error en el campo", () => {

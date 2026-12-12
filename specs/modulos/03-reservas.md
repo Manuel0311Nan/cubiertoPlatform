@@ -1,6 +1,6 @@
 # 03 · Reservas (`RESERVATIONS`)
 
-**Estado:** Borrador v0.7 (7/12/2026: RES-21, plano sobre una foto del local; RES-20 y el enlace de reservas para Google construidos; 4/12/2026: RES-19 y RES-20, avisos RES-03 a RES-06 y RES-19 construidos) · **Fase:** F3 · **Depende de:** `00-plataforma.md`
+**Estado:** Borrador v0.8 (12/12/2026: RES-21, nombre corto de la mesa en el plano; 7/12/2026: RES-21, plano sobre una foto del local; RES-20 y el enlace de reservas para Google construidos; 4/12/2026: RES-19 y RES-20, avisos RES-03 a RES-06 y RES-19 construidos) · **Fase:** F3 · **Depende de:** `00-plataforma.md`
 
 ## 1. Objetivo
 
@@ -292,6 +292,8 @@ Añadida el 7/12/2026 (antes era una propuesta dentro de RES-16, confirmada en e
 **Colocar las mesas (mismo apartado):**
 - Las mesas activas (Ajustes → Mesas) sin zona salen en "Sin colocar". Se colocan tocando la mesa y después el sitio de la foto, o arrastrándola. Las ya colocadas se mueven arrastrándolas o, con la mesa elegida, con las flechas del teclado (10 unidades; 50 con Mayúsculas).
 - Con una mesa elegida: forma (redonda, cuadrada, rectangular), tamaño (más pequeña / más grande, de 30 a 300 unidades por lado), girar 15° y "Quitar del plano" (vuelve a "Sin colocar"). Cada mesa muestra su nombre y sus plazas.
+- **Nombre en el plano (12/12/2026):** cada mesa puede tener un nombre corto opcional para el plano (`Table.floorLabel`, hasta 8 caracteres, en Ajustes → Mesas: "T2", "B1"). El plano y el editor pintan ese nombre si lo hay; si no, el nombre normal. El nombre corto solo cambia el dibujo: el QR, las reservas, la ficha y la lista siguen con el nombre normal (la lista de la sala muestra los dos).
+- **El nombre nunca se sale de su mesa:** se escribe en horizontal dentro del ancho que deja la mesa con su forma y su giro; si no cabe, la letra baja hasta un mínimo legible (13 unidades del lienzo) y, si aun así no cabe, se corta con "…". El nombre completo sale al pasar el ratón (título del SVG), en la ficha y en el nombre accesible de la mesa. En el editor, una mesa elegida con el nombre cortado lo avisa y enlaza a editarla para ponerle un nombre corto.
 - Deshacer y rehacer (al menos 20 pasos, también con Ctrl+Z / Ctrl+Mayús+Z). Nada se guarda hasta "Guardar plano", que guarda todas las mesas de la zona en una transacción y valida en el servidor: mesas del local y activas, coordenadas dentro del lienzo, giro en múltiplos de 15°. Avisa si se sale con cambios sin guardar.
 - Sin JavaScript, la página explica que colocar mesas lo necesita; la lista de mesas por zona y la subida de la foto funcionan igual. Si las fotos están desactivadas en el entorno (una preview sin almacén), el campo de foto no sale y el plano se dibuja sobre fondo liso.
 - Accesible: cada mesa es un botón con nombre ("Mesa 5, 4 plazas. Usa las flechas para moverla") y los movimientos se anuncian en una región `aria-live` sin coordenadas.

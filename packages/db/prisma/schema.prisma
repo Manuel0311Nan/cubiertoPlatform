@@ -470,6 +470,8 @@ model Table {
   venueId     String
   /// "5", "Terraza 2"
   label       String
+  /// Nombre corto en el plano (RES-21): "T2". null = se usa `label`
+  floorLabel  String?
   /// "Sala", "Terraza"
   zone        String?
   minSeats    Int        @default(1)

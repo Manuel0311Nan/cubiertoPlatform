@@ -1,5 +1,7 @@
 import { floorView as t } from "@/i18n/es-plano";
 import type { FloorZoneView, FloorTableView } from "@/modules/venue/application/floor";
+import { fitTableLabel } from "@/modules/venue/domain/floor";
+import { floorName } from "@/modules/venue/domain/tables";
 import type { TableState } from "../domain/floor-status";
 import type { FloorViewTable } from "../application/floor-view";
 
@@ -68,7 +70,9 @@ export function FloorPlan({
           const booking = table.status.booking;
           const selected = table.id === selectedId;
           const side = Math.min(p.width, p.height);
-          const font = Math.max(15, Math.min(30, side / 2.7));
+          // Nombre corto si lo hay; si aun así no cabe, letra más pequeña y "…" (el completo en el título y la ficha).
+          const name = fitTableLabel(floorName(table), p, Math.max(15, Math.min(30, side / 2.7)));
+          const font = name.fontSize;
           const small = Math.max(12, Math.min(22, side / 4));
           const shapeProps = {
             className: `${FILL[state]} stroke-ink`,
@@ -84,6 +88,7 @@ export function FloorPlan({
               aria-current={selected ? "true" : undefined}
               className="outline-none [&:focus-visible_.shape]:stroke-saffron [&:focus-visible_.shape]:[stroke-width:9]"
             >
+              {name.text !== table.label ? <title>{t.tableTitle(table.label)}</title> : null}
               <g transform={`translate(${p.x} ${p.y}) rotate(${p.rotation})`}>
                 {p.shape === "ROUND" ? (
                   <ellipse cx={0} cy={0} rx={p.width / 2} ry={p.height / 2} {...shapeProps} className={`shape ${shapeProps.className}`} />
@@ -92,7 +97,7 @@ export function FloorPlan({
                 )}
                 <g transform={`rotate(${-p.rotation})`} className={TEXT[state]}>
                   <text textAnchor="middle" dominantBaseline="central" y={-small * 0.45} fontSize={font} fontWeight={750}>
-                    {table.label}
+                    {name.text}
                   </text>
                   <text textAnchor="middle" dominantBaseline="central" y={font * 0.7} fontSize={small} fontWeight={650}>
                     {caption}

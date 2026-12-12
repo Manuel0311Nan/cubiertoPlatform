@@ -283,7 +283,10 @@ export default async function FloorPage({ searchParams }: { searchParams: Promis
                     >
                       <span className="flex items-center justify-between gap-2">
                         <span className="font-[750]">
-                          {t.tableTitle(table.label)} <span className="font-normal text-mute">· {table.maxSeats}</span>
+                          {t.tableTitle(table.label)}{" "}
+                          <span className="font-normal text-mute">
+                            {table.floorLabel ? `(${table.floorLabel}) ` : ""}· {table.maxSeats}
+                          </span>
                         </span>
                         <span className={`rounded-full border-2 px-2 py-0.5 text-xs font-[650] ${STATE_BADGE[table.status.state]}`}>{t.states[table.status.state]}</span>
                       </span>
