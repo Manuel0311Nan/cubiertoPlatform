@@ -1,6 +1,6 @@
 # 03 · Reservas (`RESERVATIONS`)
 
-**Estado:** Borrador v0.8 (12/12/2026: RES-21, nombre corto de la mesa en el plano; 7/12/2026: RES-21, plano sobre una foto del local; RES-20 y el enlace de reservas para Google construidos; 4/12/2026: RES-19 y RES-20, avisos RES-03 a RES-06 y RES-19 construidos) · **Fase:** F3 · **Depende de:** `00-plataforma.md`
+**Estado:** Borrador v0.9 (13/12/2026: RES-21, la Sala con el aspecto de la web y tamaño del plano; 12/12/2026: RES-21, nombre corto de la mesa en el plano; 7/12/2026: RES-21, plano sobre una foto del local; RES-20 y el enlace de reservas para Google construidos; 4/12/2026: RES-19 y RES-20, avisos RES-03 a RES-06 y RES-19 construidos) · **Fase:** F3 · **Depende de:** `00-plataforma.md`
 
 ## 1. Objetivo
 
@@ -299,14 +299,16 @@ Añadida el 7/12/2026 (antes era una propuesta dentro de RES-16, confirmada en e
 - Accesible: cada mesa es un botón con nombre ("Mesa 5, 4 plazas. Usa las flechas para moverla") y los movimientos se anuncian en una región `aria-live` sin coordenadas.
 
 **Ver la ocupación (Sala, `/panel/sala`, OWNER y STAFF con el módulo):**
-- Día (hoy por defecto), turno (el que está en marcha o el siguiente del día) y hora dentro del turno (ahora si cae en él; si no, la primera hora del turno). Una pestaña por zona.
-- La foto sale atenuada y cada mesa colocada se pinta encima con su estado a esa hora, con las reservas que la tienen asignada (`ReservationTable`):
+- Día (hoy por defecto), turno (el que está en marcha o el siguiente del día) y hora dentro del turno (ahora si cae en él; si no, la primera hora del turno), las horas como botones en fila. Una pestaña por zona.
+- **Tamaño del plano (13/12/2026):** al abrir, el plano cabe en el alto que queda en la ventana ("Ajustar"), también en un ordenador al 100 %. "−" y "+" lo cambian en pasos del 20 %, del 60 % al 200 %, y si no cabe se desplaza dentro de su caja. Se recuerda en cada dispositivo. Ninguna mesa se ve por debajo de 44 px: en un móvil estrecho el plano se desplaza a lo ancho en vez de encogerse, y "−" se desactiva. Lo mismo en Ajustes → Plano.
+- **Aspecto (13/12/2026):** el plano se dibuja como la demo de reservas de la web comercial: suelo claro con muro oscuro, el nombre de la zona arriba a la izquierda y sillas alrededor de cada mesa según sus plazas. La foto del local no sale por defecto: "Ver la foto del local" la pone de fondo, atenuada (`?foto=1`). En Ajustes → Plano la foto sigue de fondo, porque sirve para calcar.
+- Cada mesa colocada se pinta con su estado a esa hora, con las reservas que la tienen asignada (`ReservationTable`), con los colores de la web (libre en blanco, llega pronto en azafrán claro, ocupada en verde botella, reservada con borde discontinuo):
   - **Ocupada:** una reserva `SEATED`, o `CONFIRMED`/`PENDING` cuyo intervalo `[startsAt, startsAt + durationMinutes)` contiene la hora (como RES-15).
   - **Llega pronto:** la próxima reserva `PENDING`/`CONFIRMED` empieza en los próximos 60 minutos.
   - **Reservada en el turno:** tiene una reserva más tarde en ese turno (se ve la hora).
   - **Libre:** ninguna de las anteriores.
   El estado se ve por color **y** por texto (hora o "Libre"), no solo por color.
-- Tocar una mesa abre su ficha debajo del plano: reservas de esa mesa en el turno (hora, nombre, personas, notas internas) con las acciones de RES-08 (Sentar, Completar, No presentado…).
+- Tocar una mesa abre su ficha (a la derecha del plano en tablet y ordenador, debajo en móvil): reservas de esa mesa en el turno (hora, nombre, personas, notas internas) con las acciones de RES-08 (Sentar, Completar, No presentado…).
 - "Sin mesa": las reservas del turno sin mesa asignada, con un selector para asignarles una (como en RES-08; mesas juntas, RES-17, después).
 - Totales del turno a esa hora: mesas en uso, personas sentadas y reservas que llegan en la próxima hora.
 - Se refresca como RES-08 (cada 20 s y al volver a la pestaña). Funciona sin JavaScript: día, turno, hora y mesa van en la dirección (`?dia=&turno=&hora=&mesa=`).
