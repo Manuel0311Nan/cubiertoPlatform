@@ -71,6 +71,7 @@ export default async function FloorSettingsPage({ searchParams }: { searchParams
   const editorTables: EditorTable[] = plan.tables.map((table) => ({
     id: table.id,
     label: table.label,
+    floorLabel: table.floorLabel,
     maxSeats: table.maxSeats,
     floorZoneId: table.floorZoneId,
     floorZoneName: table.floorZoneId ? (zoneNames.get(table.floorZoneId) ?? null) : null,

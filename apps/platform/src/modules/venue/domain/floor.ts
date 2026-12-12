@@ -93,3 +93,47 @@ export function insideCanvas(tables: readonly Pick<PlacedTable, "x" | "y">[], ca
 
 export const zoneNameSchema = z.string().trim().min(1).max(MAX_ZONE_NAME);
 
+
+/** Ancho medio de un carácter del nombre (Bricolage en negrita), en em; algo por lo alto para no quedarse corto. */
+export const LABEL_CHAR_EM = 0.56;
+/** Por debajo de esta letra (en unidades del lienzo) el nombre ya no se lee en un móvil: se corta con "…". */
+export const MIN_LABEL_FONT = 13;
+
+/** Ancho horizontal disponible en el centro de la mesa, con su giro (el nombre siempre se escribe en horizontal). */
+export function labelRoom(table: Pick<PlacedTable, "width" | "height" | "rotation" | "shape">): number {
+  const angle = (table.rotation * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(angle));
+  const sin = Math.abs(Math.sin(angle));
+  if (table.shape === "ROUND") {
+    const a = table.width / 2;
+    const b = table.height / 2;
+    // Cuerda horizontal de la elipse girada, por su centro; con margen porque la elipse se estrecha arriba y abajo.
+    return (2 / Math.sqrt((cos * cos) / (a * a) + (sin * sin) / (b * b))) * 0.78;
+  }
+  const along = cos < 1e-9 ? Infinity : table.width / cos;
+  const across = sin < 1e-9 ? Infinity : table.height / sin;
+  return Math.min(along, across) * 0.86;
+}
+
+export interface FittedLabel {
+  text: string;
+  fontSize: number;
+  /** No cabe entero: el completo sale como título (tooltip), en la ficha y en la lista. */
+  truncated: boolean;
+}
+
+/**
+ * RES-21 · que el nombre quepa dentro de su mesa: primero se achica la letra (hasta MIN_LABEL_FONT) y,
+ * si aun así no cabe, se corta con "…". Así un nombre largo nunca se monta sobre la mesa de al lado.
+ */
+export function fitTableLabel(text: string, table: Pick<PlacedTable, "width" | "height" | "rotation" | "shape">, maxFont: number): FittedLabel {
+  const chars = Array.from(text.trim());
+  const room = labelRoom(table);
+  const wanted = room / (Math.max(chars.length, 1) * LABEL_CHAR_EM);
+  if (wanted >= MIN_LABEL_FONT || chars.length <= 1) {
+    return { text: chars.join(""), fontSize: Math.max(MIN_LABEL_FONT, Math.min(maxFont, wanted)), truncated: false };
+  }
+  // Uno menos para el "…".
+  const fits = Math.max(1, Math.floor(room / (MIN_LABEL_FONT * LABEL_CHAR_EM)) - 1);
+  return { text: `${chars.slice(0, fits).join("").trimEnd()}…`, fontSize: MIN_LABEL_FONT, truncated: true };
+}

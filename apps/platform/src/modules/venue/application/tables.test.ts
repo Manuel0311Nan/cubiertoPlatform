@@ -55,6 +55,17 @@ describe("PLT-05 · mesas y QR", () => {
     expect((await getTable(id, created.id))?.active).toBe(true);
   });
 
+  test("RES-21: guarda y borra el nombre en el plano; sin él al editar no se toca", async () => {
+    const id = await tenant();
+    const created = await createTable(id, { label: "Terraza grande 12", floorLabel: "T12", ...four });
+    if (!created.ok) throw new Error("No se creó");
+    expect((await getTable(id, created.id))?.floorLabel).toBe("T12");
+    await updateTable(id, created.id, { label: "Terraza grande 12", ...four });
+    expect((await getTable(id, created.id))?.floorLabel).toBe("T12");
+    await updateTable(id, created.id, { label: "Terraza grande 12", floorLabel: null, ...four });
+    expect((await getTable(id, created.id))?.floorLabel).toBeNull();
+  });
+
   test("PLT-05: regenerar el QR cambia el token y el anterior deja de existir", async () => {
     const id = await tenant();
     const created = await createTable(id, { label: "7", ...four });

@@ -10,6 +10,7 @@ import { compareTables, type TableInput } from "../domain/tables";
 export interface TableRow {
   id: string;
   label: string;
+  floorLabel: string | null;
   zone: string | null;
   minSeats: number;
   maxSeats: number;
@@ -17,7 +18,7 @@ export interface TableRow {
   qrToken: string;
 }
 
-const select = { id: true, label: true, zone: true, minSeats: true, maxSeats: true, active: true, qrToken: true } as const;
+const select = { id: true, label: true, floorLabel: true, zone: true, minSeats: true, maxSeats: true, active: true, qrToken: true } as const;
 
 async function venueIdOf(tenantId: string): Promise<string> {
   const venue = await getTenantDb(tenantId).venue.findFirstOrThrow({ orderBy: { createdAt: "asc" }, select: { id: true } });
@@ -33,6 +34,9 @@ export async function getTable(tenantId: string, id: string): Promise<TableRow |
   return getTenantDb(tenantId).table.findUnique({ where: { id }, select });
 }
 
+/** `floorLabel` puede faltar (altas desde otros sitios): al editar, sin él no se toca. */
+export type TableData = Omit<TableInput, "floorLabel"> & { floorLabel?: string | null };
+
 export type TableResult = { ok: true; id: string } | { ok: false; code: "LABEL_TAKEN" | "NOT_FOUND" };
 
 /** La etiqueta es única por local (`@@unique([venueId, label])`). */
@@ -40,7 +44,7 @@ function isLabelTaken(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
-export async function createTable(tenantId: string, input: TableInput): Promise<TableResult> {
+export async function createTable(tenantId: string, input: TableData): Promise<TableResult> {
   const venueId = await venueIdOf(tenantId);
   try {
     const table = await getTenantDb(tenantId).table.create({
@@ -54,7 +58,7 @@ export async function createTable(tenantId: string, input: TableInput): Promise<
   }
 }
 
-export async function updateTable(tenantId: string, id: string, input: TableInput): Promise<TableResult> {
+export async function updateTable(tenantId: string, id: string, input: TableData): Promise<TableResult> {
   try {
     const updated = await getTenantDb(tenantId).table.updateMany({ where: { id }, data: input });
     return updated.count === 1 ? { ok: true, id } : { ok: false, code: "NOT_FOUND" };

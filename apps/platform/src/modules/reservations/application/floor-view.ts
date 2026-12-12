@@ -22,6 +22,7 @@ export interface FloorBooking extends TableBooking {
 export interface FloorViewTable {
   id: string;
   label: string;
+  floorLabel: string | null;
   maxSeats: number;
   floorZoneId: string | null;
   status: TableStatus<FloorBooking>;
@@ -92,6 +93,7 @@ export async function getFloorView(tenantId: string, request: { date: string | n
   const tables = plan.tables.map((table) => ({
     id: table.id,
     label: table.label,
+    floorLabel: table.floorLabel,
     maxSeats: table.maxSeats,
     floorZoneId: table.floorZoneId,
     status: tableStatus(table.id, bookings, at, selection.shift.id, now),

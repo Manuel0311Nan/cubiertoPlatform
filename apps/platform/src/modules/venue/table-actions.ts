@@ -17,6 +17,7 @@ export type TableFormState =
 function valuesFrom(formData: FormData): TableFormValues {
   return {
     label: String(formData.get("label") ?? ""),
+    floorLabel: String(formData.get("floorLabel") ?? ""),
     zone: String(formData.get("zone") ?? ""),
     minSeats: String(formData.get("minSeats") ?? ""),
     maxSeats: String(formData.get("maxSeats") ?? ""),

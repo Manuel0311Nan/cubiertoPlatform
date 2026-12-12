@@ -61,6 +61,8 @@ export const floorSettings = {
     canvasLabel: (zone: string) => `Plano de ${zone}`,
     tableLabel: (label: string, maxSeats: number) => `Mesa ${label}, ${seats(maxSeats)}. Usa las flechas para moverla`,
     seatsShort: (n: number) => `${n} pl.`,
+    nameTooLong: "El nombre no cabe entero en esta mesa. Ponle un nombre corto para el plano o hazla más grande.",
+    nameTooLongLink: "Poner un nombre corto",
     toolsLabel: "Mesa elegida y mesas sin colocar",
     noneSelected: "Ninguna mesa elegida",
     selectHelp: "Toca una mesa del plano para cambiar su forma, su tamaño o girarla.",

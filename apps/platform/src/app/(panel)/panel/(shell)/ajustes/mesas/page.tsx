@@ -75,7 +75,14 @@ export default async function TablesPage({ searchParams }: { searchParams: Promi
           key={editing?.id ?? "new"}
           editing={
             editing
-              ? { id: editing.id, label: editing.label, zone: editing.zone ?? "", minSeats: String(editing.minSeats), maxSeats: String(editing.maxSeats) }
+              ? {
+                  id: editing.id,
+                  label: editing.label,
+                  floorLabel: editing.floorLabel ?? "",
+                  zone: editing.zone ?? "",
+                  minSeats: String(editing.minSeats),
+                  maxSeats: String(editing.maxSeats),
+                }
               : null
           }
         />
@@ -97,6 +104,7 @@ export default async function TablesPage({ searchParams }: { searchParams: Promi
                     {table.zone ? <span className="font-normal text-mute"> · {table.zone}</span> : null}
                   </p>
                   <p className="text-sm text-mute">
+                    {table.floorLabel ? <>{t.onFloor(table.floorLabel)} · </> : null}
                     {t.seats(table.minSeats, table.maxSeats)}
                     {table.active ? (
                       <>

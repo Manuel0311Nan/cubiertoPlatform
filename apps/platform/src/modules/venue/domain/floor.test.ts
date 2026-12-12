@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { canvasFor, clampCenter, defaultSize, insideCanvas, layoutSchema, rotate } from "./floor";
+import { canvasFor, clampCenter, defaultSize, fitTableLabel, insideCanvas, LABEL_CHAR_EM, labelRoom, layoutSchema, MIN_LABEL_FONT, rotate } from "./floor";
 
 const table = { id: "t1", x: 500, y: 300, width: 60, height: 60, rotation: 0, shape: "SQUARE" as const };
 
@@ -25,5 +25,42 @@ describe("RES-21 · lienzo del plano", () => {
     expect(layoutSchema.safeParse([{ ...table, x: 1001 }]).success).toBe(false);
     expect(layoutSchema.safeParse([table, table]).success).toBe(false);
     expect(insideCanvas([{ x: 500, y: 760 }], { width: 1000, height: 750 })).toBe(false);
+  });
+});
+
+describe("RES-21 · el nombre cabe dentro de la mesa", () => {
+  const square = { width: 80, height: 80, rotation: 0, shape: "SQUARE" as const };
+  const width = (fitted: { text: string; fontSize: number }) => Array.from(fitted.text).length * fitted.fontSize * LABEL_CHAR_EM;
+
+  test("RES-21: un nombre corto sale entero y con la letra de siempre", () => {
+    expect(fitTableLabel("5", square, 28)).toEqual({ text: "5", fontSize: 28, truncated: false });
+    expect(fitTableLabel("T12", square, 28)).toMatchObject({ text: "T12", truncated: false });
+  });
+
+  test("RES-21: uno algo largo achica la letra hasta caber, sin cortarse", () => {
+    const fitted = fitTableLabel("Barra 3", square, 28);
+    expect(fitted).toMatchObject({ text: "Barra 3", truncated: false });
+    expect(fitted.fontSize).toBeLessThan(28);
+    expect(fitted.fontSize).toBeGreaterThanOrEqual(MIN_LABEL_FONT);
+    expect(width(fitted)).toBeLessThanOrEqual(labelRoom(square) + 0.001);
+  });
+
+  test("RES-21: uno muy largo se corta con … y nunca pasa del ancho de la mesa", () => {
+    for (const shape of ["ROUND", "SQUARE", "RECT"] as const) {
+      for (const rotation of [0, 45, 90]) {
+        const table = { width: shape === "RECT" ? 110 : 70, height: 70, rotation, shape };
+        const fitted = fitTableLabel("Terraza grande junto a la ventana", table, 28);
+        expect(fitted.truncated).toBe(true);
+        expect(fitted.text.endsWith("…")).toBe(true);
+        expect(fitted.fontSize).toBe(MIN_LABEL_FONT);
+        expect(width(fitted)).toBeLessThanOrEqual(labelRoom(table));
+      }
+    }
+  });
+
+  test("RES-21: una mesa rectangular girada 90° deja menos sitio a lo ancho", () => {
+    const rect = { width: 160, height: 60, rotation: 0, shape: "RECT" as const };
+    expect(labelRoom({ ...rect, rotation: 90 })).toBeLessThan(labelRoom(rect));
+    expect(labelRoom({ ...rect, rotation: 90 })).toBeCloseTo(60 * 0.86);
   });
 });

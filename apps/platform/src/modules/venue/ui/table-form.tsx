@@ -6,14 +6,14 @@ import { es } from "@/i18n/es";
 import { Alert, FieldError } from "@/ui/forms/field-error";
 import { SubmitButton } from "@/ui/forms/submit-button";
 import { useUserInvalidAria } from "@/ui/forms/use-user-invalid-aria";
-import { MAX_SEATS, TABLES_PATH, type TableField } from "../domain/tables";
+import { MAX_FLOOR_LABEL, MAX_LABEL, MAX_SEATS, TABLES_PATH, type TableField } from "../domain/tables";
 import { saveTableAction, type TableFormState, type TableFormValues } from "../table-actions";
 
 const t = es.settings.tables;
 
 /** PLT-05: alta o edición de una mesa. */
 export function TableForm({ editing }: { editing: ({ id: string } & TableFormValues) | null }) {
-  const initial: TableFormValues = editing ?? { label: "", zone: "", minSeats: "1", maxSeats: "4" };
+  const initial: TableFormValues = editing ?? { label: "", floorLabel: "", zone: "", minSeats: "1", maxSeats: "4" };
   const [state, formAction] = useActionState<TableFormState, FormData>(saveTableAction, { status: "idle", values: initial });
   const formRef = useRef<HTMLFormElement>(null);
   const announcerRef = useRef<HTMLDivElement>(null);
@@ -54,10 +54,20 @@ export function TableForm({ editing }: { editing: ({ id: string } & TableFormVal
             {t.label}
             <span aria-hidden="true"> *</span>
           </label>
-          <input {...field("label")} type="text" required maxLength={20} autoComplete="off" aria-describedby="table-label-hint" />
+          <input {...field("label")} type="text" required maxLength={MAX_LABEL} autoComplete="off" aria-describedby="table-label-hint" />
           <FieldError id="table-label-error">{labelError}</FieldError>
           <p id="table-label-hint" className="text-[0.8125rem] text-mute">
             {t.labelHint}
+          </p>
+        </div>
+        <div className="field flex flex-col gap-1.5">
+          <label htmlFor="table-floorLabel" className="text-sm font-[650]">
+            {t.floorLabel}
+          </label>
+          <input {...field("floorLabel")} type="text" maxLength={MAX_FLOOR_LABEL} autoComplete="off" className="input w-[10rem]" aria-describedby="table-floorLabel-hint" />
+          <FieldError id="table-floorLabel-error">{t.floorLabelError}</FieldError>
+          <p id="table-floorLabel-hint" className="text-[0.8125rem] text-mute">
+            {t.floorLabelHint}
           </p>
         </div>
         <div className="field flex flex-col gap-1.5">
