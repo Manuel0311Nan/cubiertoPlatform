@@ -1,6 +1,6 @@
 # Progreso de la plataforma
 
-**Última actualización:** 13/12/2026 (RES-21: la Sala con el aspecto de la web y tamaño del plano)
+**Última actualización:** 14/12/2026 (PLT-13: Hoy, la portada del panel, fase 1)
 
 Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se han tomado por el camino. Se actualiza en cada PR que añada o cambie funcionalidad (CLAUDE.md §9).
 
@@ -280,6 +280,14 @@ Todo en modo de prueba de Stripe. Pasar a real depende de Manuel: cuenta, gestor
 - `app.cubierto.site/manifest.webmanifest`: "Cubierto", `start_url` `/panel`, `display: standalone`, colores de marca e iconos de `public/brand` (192, 512, SVG y uno `maskable`). Solo lo enlazan la entrada y el panel: la carta, las reservas y la página del local no ofrecen instalar el panel (por eso es una ruta y no `app/manifest.ts`, que Next enlazaría en todas las páginas).
 - Al abrirla instalada: sin sesión, la entrada; con sesión, "Hoy" del local activo (lo que ya hacía `/panel`).
 - **Sin conexión:** `public/sw.js` (se registra en producción y previews, no en `pnpm dev`) solo atiende navegaciones: va a la red y, si falla, enseña `public/sin-conexion.html` ("Sin conexión", Reintentar, se recarga sola al volver la red). No guarda páginas ni datos; si se cambia, subir `VERSION`.
+
+#### Hoy, la portada del panel · PLT-13, fase 1 (rama `feat/plt-13-hoy`, 14/12/2026)
+- `/panel` deja de decir "en preparación": cabecera con el horario del día y "Nueva reserva" / "Entra sin reserva"; una tarjeta por turno con cubiertos, hora punta frente al aforo (`maxConcurrentCovers`) y barra, llegados, sin mesa y lista de espera; "Llegan en la próxima hora" con "Sentar"; "Pendiente de ti" con las reservas por confirmar de hoy en adelante; "Agotado hoy" con "Reponer"; "Tu carta" con lo que ve ahora el comensal, lo publicado fuera de horario y los borradores.
+- Cada módulo pone sus bloques: `modules/reservations/{domain,application,ui}/today*` y `modules/menu/{domain,application,ui}/today*`; la página los junta según los módulos del local. Sin consultas nuevas a otras tablas ni migración.
+- Decisiones (preguntas abiertas del plan de Hoy, 12/12): el personal ve y confirma las reservas por confirmar; "llegan pronto" es la próxima hora (y hasta 30 min de retraso); el gasto de IA no sale en Hoy; nada de datos de la semana (para un apartado de estadísticas).
+- Hasta las 6:00 sigue el servicio de la víspera (`serviceDate`). Las acciones de reservas y de la carta revalidan también `/panel`.
+- 12 tests nuevos (dominio, integración con BD y aislamiento entre locales).
+- Siguiente: fase 2 (avisos de la carta y del cobro en "Pendiente de ti") y fase 3 ("Primeros pasos").
 
 #### RGPD de comensales y usuarios · PLT-10 (7/12/2026, rama `feat/plt-10-rgpd`)
 Los textos legales son un borrador **pendiente del abogado**; lo que falta va entre corchetes y se ve así en la página.

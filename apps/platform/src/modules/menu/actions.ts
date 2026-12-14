@@ -71,6 +71,8 @@ async function requireMenuEditor() {
 function refresh(tenantId: string, menuId?: string) {
   revalidateTag(menuCacheTag(tenantId));
   revalidatePath(MENU_PATH, "layout");
+  // PLT-13: Hoy enseña lo agotado y el estado de la carta.
+  revalidatePath("/panel");
   if (menuId) revalidatePath(menuPath(menuId));
 }
 

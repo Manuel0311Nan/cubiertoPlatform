@@ -4,6 +4,7 @@ import { reservationNotices } from "./es-avisos";
 import { publicReservations, reservationSettings } from "./es-reservas";
 import { customers, reservationsDay } from "./es-sala";
 import { floorSettings, floorView } from "./es-plano";
+import { today } from "./es-hoy";
 
 /**
  * Textos de la interfaz en español de España (CLAUDE.md §7). Tuteo, frases cortas, sin mayúsculas
@@ -711,6 +712,7 @@ export const es = {
   publicReservations,
   reservationSettings,
   reservationsDay,
+  today,
   floorSettings,
   floorView,
   customers,
