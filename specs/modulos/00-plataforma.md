@@ -354,6 +354,19 @@ Como encargado quiero tener el panel en la pantalla de inicio de la tablet de sa
 - Sin funcionamiento sin conexión en el MVP: si no hay red, una pantalla clara de "Sin conexión" en lugar del error del navegador.
 - *Construido el 8/12/2026 (ola 4):* `/manifest.webmanifest` enlazado solo desde la entrada y el panel (la carta y las reservas del comensal no ofrecen instalar el panel) y un service worker que solo cambia el error de red de una navegación por `sin-conexion.html`, sin cachear páginas ni datos.
 
+### PLT-13 · Hoy, la portada del panel
+Como encargado quiero ver al entrar cómo va el día: los turnos, quién llega ahora, lo que espera una decisión mía y lo agotado de la carta (vistas D6 y M11).
+- **Cabecera:** la fecha y el horario de hoy ("Comidas de 13:00 a 15:30 y Cenas de 20:30 a 22:30"), o que el local está cerrado. Con `RESERVATIONS`, "Nueva reserva" y "Entra sin reserva" (los mismos formularios que Reservas, RES-09).
+- **Turnos (con `RESERVATIONS`):** una tarjeta por turno que abre hoy, aunque no tenga reservas: cubiertos de las reservas en pie, la hora punta frente al aforo del turno ("19 de 40 personas a la vez", `maxConcurrentCovers` de RES-11) con una barra, cuántas personas han llegado, reservas sin mesa y en lista de espera. Un turno cerrado ese día sale como "Cerrado hoy". Tocar una tarjeta abre Reservas en ese turno.
+- **Llegan en la próxima hora (con `RESERVATIONS`):** reservas pendientes o confirmadas que empiezan en los próximos 60 minutos y las que llevan hasta 30 de retraso sin sentarse ("Con retraso"), con hora, nombre, personas, mesa, alergias (solo con consentimiento, RES-13), comentario y notas, y "Sentar" (o "Confirmar" si está pendiente) de un toque, como en RES-08.
+- **Pendiente de ti:** las reservas por confirmar de hoy en adelante, con las tres primeras y un enlace a Reservas en su día. Lo ven OWNER y STAFF (el personal ya puede confirmar en Reservas). Sin nada, "Nada pendiente".
+- **Agotado hoy (con `MENU`):** los platos marcados agotados (MENU-04), con "Reponer" de un toque. Sin nada, "Todo disponible".
+- **Tu carta (con `MENU`):** las cartas publicadas que ve ahora el comensal (MENU-06) con su número de platos, las publicadas fuera de horario y los borradores; "Ver como cliente", y para el OWNER "Códigos QR" y "Editar la carta". Sin carta, "Crear la carta" (MENU-11).
+- **Hora del local:** todo en `Venue.timezone`. Hasta las 6:00, Hoy sigue enseñando el servicio de la víspera (cenas que pasan de medianoche).
+- Se actualiza sola cada 20 s y al volver a la pestaña, como Reservas. Todo se pinta en el servidor; los botones son formularios que funcionan sin JavaScript.
+- Sin ningún módulo, una línea que explica cómo activarlos.
+- *Construido el 14/12/2026 (fase 1 del plan de Hoy).* Fuera por ahora: platos importados o traducciones por revisar, carta en papel por reimprimir y avisos de cobro (fase 2), "Primeros pasos" de un local nuevo (fase 3) y los mensajes de la web (con F1).
+
 ## 9. Requisitos no funcionales
 
 | Área | Requisito |
