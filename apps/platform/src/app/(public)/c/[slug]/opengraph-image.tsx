@@ -22,6 +22,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", fontSize: 34, color: "#E8D9BC" }}>{es.publicMenu.ogSubtitle}</div>
           <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 30, color: "#E8D9BC" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- ImageResponse (next/og) solo admite <img>, no next/image */}
             <img src={SYMBOL} width={48} height={48} alt="" />
             cubierto
           </div>
