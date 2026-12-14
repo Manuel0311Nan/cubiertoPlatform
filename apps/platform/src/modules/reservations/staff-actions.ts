@@ -23,12 +23,15 @@ import { isLocalTime } from "./domain/time";
  * Aparte de `actions.ts` (Ajustes y página pública) para que cada pantalla cargue solo lo suyo.
  */
 
+const TODAY_PATH = "/panel";
 const DAY_PATH = "/panel/reservas";
 const CUSTOMERS_PATH = "/panel/clientes";
 /** RES-21: la sala sobre la foto enseña las mismas reservas. */
 const FLOOR_PATH = "/panel/sala";
 
 function refresh() {
+  // PLT-13: Hoy enseña las mismas reservas (turnos, llegadas, por confirmar).
+  revalidatePath(TODAY_PATH);
   revalidatePath(DAY_PATH);
   revalidatePath(FLOOR_PATH);
   revalidatePath(CUSTOMERS_PATH, "layout");
