@@ -21,6 +21,11 @@ export default defineConfig({
     environment: "node",
     // Los tests de integración comparten base de datos: en serie.
     fileParallelism: false,
+    // En CI la base es un PostgreSQL del propio job; en local, la rama `test` de Neon en Frankfurt,
+    // y un test de integración con varias transacciones RLS tarda de 5 a 20 s. Los 5 s por defecto
+    // daban falsos timeouts.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     env: {
       ...(testDatabaseUrl ? { DATABASE_URL: testDatabaseUrl } : {}),
       BETTER_AUTH_SECRET: "test-secret-only-for-vitest-0123456789abcdef",
