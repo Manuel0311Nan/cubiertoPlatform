@@ -1,5 +1,20 @@
 import { describe, expect, test } from "vitest";
-import { canvasFor, clampCenter, defaultSize, fitTableLabel, insideCanvas, LABEL_CHAR_EM, labelRoom, layoutSchema, MIN_LABEL_FONT, rotate } from "./floor";
+import {
+  canZoomOut,
+  canvasFor,
+  chairSize,
+  chairSpots,
+  clampCenter,
+  defaultSize,
+  fitTableLabel,
+  insideCanvas,
+  LABEL_CHAR_EM,
+  labelRoom,
+  layoutSchema,
+  MIN_LABEL_FONT,
+  nextZoom,
+  rotate,
+} from "./floor";
 
 const table = { id: "t1", x: 500, y: 300, width: 60, height: 60, rotation: 0, shape: "SQUARE" as const };
 
@@ -62,5 +77,64 @@ describe("RES-21 · el nombre cabe dentro de la mesa", () => {
     const rect = { width: 160, height: 60, rotation: 0, shape: "RECT" as const };
     expect(labelRoom({ ...rect, rotation: 90 })).toBeLessThan(labelRoom(rect));
     expect(labelRoom({ ...rect, rotation: 90 })).toBeCloseTo(60 * 0.86);
+  });
+});
+
+describe("RES-21 · sillas alrededor de la mesa, como en la web", () => {
+  const sides = (spots: ReturnType<typeof chairSpots>, t: { width: number; height: number }) => ({
+    top: spots.filter((s) => s.y < -t.height / 2).length,
+    bottom: spots.filter((s) => s.y > t.height / 2).length,
+    left: spots.filter((s) => s.x < -t.width / 2).length,
+    right: spots.filter((s) => s.x > t.width / 2).length,
+  });
+
+  test("RES-21: una silla por plaza, fuera de la mesa", () => {
+    for (const shape of ["ROUND", "SQUARE", "RECT"] as const) {
+      const table = { width: shape === "RECT" ? 160 : 90, height: 90, shape };
+      const spots = chairSpots(table, 4);
+      expect(spots).toHaveLength(4);
+      for (const s of spots) expect(Math.abs(s.x) > table.width / 2 || Math.abs(s.y) > table.height / 2).toBe(true);
+    }
+  });
+
+  test("RES-21: redonda de 2, una a cada lado; cuadrada de 4, una por lado", () => {
+    const round = chairSpots({ width: 70, height: 70, shape: "ROUND" }, 2);
+    expect(round.map((s) => Math.sign(Math.round(s.x)))).toEqual([1, -1]);
+    expect(round.every((s) => s.rotation === 90)).toBe(true);
+    expect(sides(chairSpots({ width: 90, height: 90, shape: "SQUARE" }, 4), { width: 90, height: 90 })).toEqual({ top: 1, bottom: 1, left: 1, right: 1 });
+  });
+
+  test("RES-21: rectangular de 6, tres por cada lado largo y ninguna en las cabeceras", () => {
+    const t = { width: 200, height: 80 };
+    expect(sides(chairSpots({ ...t, shape: "RECT" }, 6), t)).toEqual({ top: 3, bottom: 3, left: 0, right: 0 });
+  });
+
+  test("RES-21: si no caben en los lados largos, pasan a las cabeceras; nunca más de 16", () => {
+    const t = { width: 120, height: 80 };
+    const s = sides(chairSpots({ ...t, shape: "RECT" }, 10), t);
+    expect(s.left + s.right).toBeGreaterThan(0);
+    expect(chairSpots({ width: 300, height: 300, shape: "ROUND" }, 40)).toHaveLength(16);
+    expect(chairSpots({ width: 90, height: 90, shape: "SQUARE" }, 0)).toHaveLength(0);
+  });
+
+  test("RES-21: las sillas crecen con la mesa, entre 14 y 28", () => {
+    expect(chairSize({ width: 30, height: 30 }).long).toBe(14);
+    expect(chairSize({ width: 300, height: 300 }).long).toBe(28);
+  });
+});
+
+describe("RES-21 · tamaño del plano en pantalla", () => {
+  test("RES-21: pasos de 20 % entre 60 % y 200 %", () => {
+    expect(nextZoom(1, 1)).toBe(1.2);
+    expect(nextZoom(1, -1)).toBe(0.8);
+    expect(nextZoom(2, 1)).toBe(2);
+    expect(nextZoom(0.6, -1)).toBe(0.6);
+  });
+
+  test("RES-21: no deja achicar si la mesa más pequeña bajaría de 44 px", () => {
+    // 1000 unidades en 1000 px: una mesa de 50 a 0,8 mide 40 px.
+    expect(canZoomOut(1, 1000, 1000, 50)).toBe(false);
+    expect(canZoomOut(1, 1000, 1000, 90)).toBe(true);
+    expect(canZoomOut(0.6, 1000, 1000, 300)).toBe(false);
   });
 });

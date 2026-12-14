@@ -93,7 +93,6 @@ export function insideCanvas(tables: readonly Pick<PlacedTable, "x" | "y">[], ca
 
 export const zoneNameSchema = z.string().trim().min(1).max(MAX_ZONE_NAME);
 
-
 /** Ancho medio de un carácter del nombre (Bricolage en negrita), en em; algo por lo alto para no quedarse corto. */
 export const LABEL_CHAR_EM = 0.56;
 /** Por debajo de esta letra (en unidades del lienzo) el nombre ya no se lee en un móvil: se corta con "…". */
@@ -136,4 +135,113 @@ export function fitTableLabel(text: string, table: Pick<PlacedTable, "width" | "
   // Uno menos para el "…".
   const fits = Math.max(1, Math.floor(room / (MIN_LABEL_FONT * LABEL_CHAR_EM)) - 1);
   return { text: `${chars.slice(0, fits).join("").trimEnd()}…`, fontSize: MIN_LABEL_FONT, truncated: true };
+}
+
+/** Una silla alrededor de la mesa, en coordenadas de la mesa (centro 0,0, sin girar). */
+export interface ChairSpot {
+  /** Centro de la silla. */
+  x: number;
+  y: number;
+  /** 0 = pegada arriba o abajo (alargada en horizontal); 90 = a un lado. */
+  rotation: 0 | 90;
+}
+
+export interface ChairSize {
+  /** Lado largo de la silla. */
+  long: number;
+  /** Fondo de la silla. */
+  deep: number;
+  /** Separación entre la silla y la mesa. */
+  gap: number;
+}
+
+/** Más de 16 sillas ya no aportan nada al dibujo. */
+export const MAX_CHAIRS = 16;
+
+/** Las sillas crecen un poco con la mesa, dentro de unos límites, para que se lean igual en todas. */
+export function chairSize(table: Pick<PlacedTable, "width" | "height">): ChairSize {
+  const long = clamp(Math.min(table.width, table.height) * 0.3, 14, 28);
+  return { long, deep: long * 0.42, gap: long * 0.25 };
+}
+
+type Side = "top" | "bottom" | "left" | "right";
+
+/**
+ * RES-21 · sillas alrededor de cada mesa según sus plazas, como en la demo de la web: redonda, repartidas
+ * por el borde (con 2, una a cada lado); cuadrada, una por lado y luego más; rectangular, por los lados
+ * largos y solo en las cabeceras si no caben.
+ */
+export function chairSpots(table: Pick<PlacedTable, "width" | "height" | "shape">, seats: number): ChairSpot[] {
+  const n = Math.max(0, Math.min(MAX_CHAIRS, Math.floor(seats)));
+  if (n === 0) return [];
+  const { long, deep, gap } = chairSize(table);
+  const halfW = table.width / 2;
+  const halfH = table.height / 2;
+
+  if (table.shape === "ROUND") {
+    const start = n === 2 ? 0 : -Math.PI / 2;
+    return Array.from({ length: n }, (_, i) => {
+      const angle = start + (i * 2 * Math.PI) / n;
+      const x = Math.cos(angle) * (halfW + gap + deep / 2);
+      const y = Math.sin(angle) * (halfH + gap + deep / 2);
+      // Cada silla mira a la mesa: alargada en horizontal arriba y abajo, en vertical a los lados.
+      return { x, y, rotation: Math.abs(Math.cos(angle)) > Math.abs(Math.sin(angle)) ? 90 : 0 };
+    });
+  }
+
+  const sideLength: Record<Side, number> = { top: table.width, bottom: table.width, left: table.height, right: table.height };
+  const room = (side: Side) => Math.max(1, Math.floor(sideLength[side] / (long * 1.2)));
+  const count: Record<Side, number> = { top: 0, bottom: 0, left: 0, right: 0 };
+  const longSides: Side[] = table.width >= table.height ? ["top", "bottom"] : ["left", "right"];
+  const ends: Side[] = table.width >= table.height ? ["left", "right"] : ["top", "bottom"];
+  // Cuadrada: primero a los lados, luego arriba y abajo. Rectangular: lados largos y, si no caben, cabeceras.
+  const order: Side[] = table.shape === "SQUARE" ? ["left", "right", "top", "bottom"] : [...longSides];
+  let left = n;
+  while (left > 0) {
+    const free = order.filter((side) => count[side] < room(side));
+    const pool = free.length ? free : ends.filter((side) => count[side] < room(side));
+    if (!pool.length) break;
+    for (const side of pool) {
+      if (left === 0) break;
+      count[side] += 1;
+      left -= 1;
+    }
+    if (!free.length) order.push(...ends.filter((side) => !order.includes(side)));
+  }
+
+  const spots: ChairSpot[] = [];
+  const along = (side: Side) => {
+    const total = count[side];
+    const length = sideLength[side];
+    for (let i = 0; i < total; i++) {
+      const offset = -length / 2 + (length / total) * (i + 0.5);
+      if (side === "top") spots.push({ x: offset, y: -(halfH + gap + deep / 2), rotation: 0 });
+      if (side === "bottom") spots.push({ x: offset, y: halfH + gap + deep / 2, rotation: 0 });
+      if (side === "left") spots.push({ x: -(halfW + gap + deep / 2), y: offset, rotation: 90 });
+      if (side === "right") spots.push({ x: halfW + gap + deep / 2, y: offset, rotation: 90 });
+    }
+  };
+  (["top", "bottom", "left", "right"] as const).forEach(along);
+  return spots;
+}
+
+/** Tamaño del plano en pantalla (RES-21): de 60 % a 200 % del tamaño que cabe en la ventana. */
+export const ZOOM_MIN = 0.6;
+export const ZOOM_MAX = 2;
+export const ZOOM_STEP = 0.2;
+/** Ninguna mesa se ve más pequeña que esto en pantalla (objetivo táctil mínimo). */
+export const MIN_TABLE_PX = 44;
+
+/** El siguiente tamaño, siempre dentro de los límites y redondeado a pasos de 0,2. */
+export function nextZoom(zoom: number, direction: 1 | -1): number {
+  return clamp(Math.round((zoom + direction * ZOOM_STEP) * 10) / 10, ZOOM_MIN, ZOOM_MAX);
+}
+
+/** ¿Se puede achicar sin que la mesa más pequeña baje de 44 px? */
+export function canZoomOut(zoom: number, renderedWidthPx: number, canvasWidth: number, smallestTableSide: number): boolean {
+  if (zoom <= ZOOM_MIN) return false;
+  if (!renderedWidthPx || !smallestTableSide) return true;
+  const next = nextZoom(zoom, -1);
+  const pxPerUnit = ((renderedWidthPx / zoom) * next) / canvasWidth;
+  return smallestTableSide * pxPerUnit >= MIN_TABLE_PX;
 }
