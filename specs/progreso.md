@@ -1,6 +1,6 @@
 # Progreso de la plataforma
 
-**Última actualización:** 14/12/2026 (PLT-13: Hoy, la portada del panel, fase 1)
+**Última actualización:** 15/12/2026 (PLT-09: entrar en el panel de un local desde el superadmin)
 
 Qué está construido, fase a fase, qué hace cada pieza y qué decisiones se han tomado por el camino. Se actualiza en cada PR que añada o cambie funcionalidad (CLAUDE.md §9).
 
@@ -289,6 +289,15 @@ Todo en modo de prueba de Stripe. Pasar a real depende de Manuel: cuenta, gestor
 - 12 tests nuevos (dominio, integración con BD y aislamiento entre locales).
 - Siguiente: fase 2 (avisos de la carta y del cobro en "Pendiente de ti") y fase 3 ("Primeros pasos").
 
+#### Entrar en el panel de un local · PLT-09, impersonación (rama `feat/plt-09-entrar-como`, 15/12/2026)
+- Ficha del local en el superadmin: "Entrar en su panel" con motivo obligatorio y la lista de las últimas entradas. Abre el panel del local como su responsable, en **solo lectura**; "Permitir cambios" pide marcar una casilla de confirmación. Aviso fijo arriba del panel con la hora de fin, "Salir de su panel" y "Volver a solo lectura". Dura 60 minutos.
+- Solo lectura en un único punto: `requireTenant` (por el que pasan todas las Server Actions del panel) mira si la petición está en la fase de acción y, si la entrada es de solo lectura, vuelve a la página con `?solo-lectura=1` sin ejecutar nada. La fase se lee del almacén de la petición de Next (`identity/infra/request-phase.ts`), porque tras una acción Next pinta la página de destino con las mismas cabeceras; si una versión de Next lo cambia, se decide por las cabeceras (más estricto).
+- Auditoría: `impersonation.start`, `write_enabled`, `write_disabled`, `action` (página, sin datos) y `end` con la causa.
+- Migración `20261215000000_impersonation`: cuatro columnas nuevas en `Session` (solo añadidos). Sin dependencias nuevas.
+- 11 tests nuevos (reglas, integración con BD, aislamiento entre locales y entre sesiones). Probado en el navegador con y sin JavaScript: el cambio bloqueado no llega a la base de datos; con cambios permitidos, sí, y queda registrado.
+- Código: `modules/identity/{domain,application}/impersonation*`, `identity/impersonation-actions.ts`, `identity/ui/impersonation-admin-card.tsx`, `ui/panel/impersonation-banner.tsx`, `i18n/es-soporte.ts`.
+- Falta de PLT-09: la búsqueda en la lista de locales. Pregunta abierta: avisar al local cuando entra el superadmin (00-plataforma §10).
+
 #### RGPD de comensales y usuarios · PLT-10 (7/12/2026, rama `feat/plt-10-rgpd`)
 Los textos legales son un borrador **pendiente del abogado**; lo que falta va entre corchetes y se ve así en la página.
 - **Superadmin → RGPD** (`/admin/rgpd`): buscar por email o teléfono en todos los locales (por Server Action: el dato no va en la dirección). Por comensal, "Descargar datos" (JSON) y "Anonimizar" con referencia de la petición obligatoria; por usuario del panel, "Descargar datos". Lista de locales dados de baja con la fecha en que se anonimizan o se anonimizaron.
@@ -308,7 +317,7 @@ Los textos legales son un borrador **pendiente del abogado**; lo que falta va en
 - **Decisiones a confirmar:** ver 05-pagos §10 (web desde el panel, pack sin alta al añadir, bajas 48 h antes en Stripe). Pago anual aparcado. Veri\*factu: diseño en BILL-13 y aplazamiento al 6/10/2028 (RDL 43/2026, pendiente de convalidar).
 
 ### Pendiente
-Textos legales de PLT-10 (abogado), resto del superadmin (PLT-09: búsqueda, impersonación), BILL-11 sobre una suscripción viva, BILL-12 completo, BILL-13 (Veri\*factu, diseño en 05-pagos) y los efectos de `SUSPENDED` que pide 00-plataforma §6 (503 del módulo en lo público y panel en solo lectura: hoy el módulo suspendido simplemente desaparece, como uno no contratado).
+Textos legales de PLT-10 (abogado), resto del superadmin (PLT-09: búsqueda), BILL-11 sobre una suscripción viva, BILL-12 completo, BILL-13 (Veri\*factu, diseño en 05-pagos) y los efectos de `SUSPENDED` que pide 00-plataforma §6 (503 del módulo en lo público y panel en solo lectura: hoy el módulo suspendido simplemente desaparece, como uno no contratado).
 
 ## F1 · Webs · pendiente
 "Mi web" en el panel con estado y visitas (WEB-15), plantilla Astro, API pública (WEB-13), ficha de la web en el superadmin (WEB-14) y formulario de contacto (FORM-*).
