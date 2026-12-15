@@ -165,7 +165,9 @@ model Tenant {
   /// Sesiones con este local como activo (PLT-02)
   menuImports          MenuImport[]
   translations         Translation[]
-  activeSessions       Session[]
+  activeSessions       Session[]             @relation("SessionActiveTenant")
+  /// Sesiones del superadmin dentro de este local con "Entrar como" (PLT-09)
+  supportSessions      Session[]             @relation("SessionImpersonatedTenant")
   aiSettings           AiSettings?
   aiUsage              AiUsage[]
   aiJobs               AiJob[]
@@ -204,19 +206,27 @@ model User {
 // ─── Sesiones (Better Auth, PLT-02; sin RLS: las usa systemDb) ─────────────
 
 model Session {
-  id             String   @id
-  token          String   @unique
-  userId         String
-  expiresAt      DateTime @db.Timestamptz(3)
-  ipAddress      String?
-  userAgent      String?
+  id                     String    @id
+  token                  String    @unique
+  userId                 String
+  expiresAt              DateTime  @db.Timestamptz(3)
+  ipAddress              String?
+  userAgent              String?
   /// Local elegido en el panel (PLT-02). Solo vale si el usuario tiene membresía en él: se comprueba en cada petición
-  activeTenantId String?
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  activeTenantId         String?
+  /// PLT-09, "Entrar como": local en cuyo panel está el superadmin. Solo vale si el usuario sigue siendo
+  /// superadmin y no ha caducado (`impersonationExpiresAt`); se comprueba en cada petición
+  impersonatedTenantId   String?
+  /// PLT-09: false = solo lectura (por defecto); true = puede guardar cambios, tras confirmarlo
+  impersonationCanWrite  Boolean   @default(false)
+  impersonationStartedAt DateTime? @db.Timestamptz(3)
+  impersonationExpiresAt DateTime? @db.Timestamptz(3)
+  createdAt              DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(3)
 
-  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  activeTenant Tenant? @relation(fields: [activeTenantId], references: [id], onDelete: SetNull)
+  user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeTenant       Tenant? @relation("SessionActiveTenant", fields: [activeTenantId], references: [id], onDelete: SetNull)
+  impersonatedTenant Tenant? @relation("SessionImpersonatedTenant", fields: [impersonatedTenantId], references: [id], onDelete: SetNull)
 
   @@index([userId])
 }
