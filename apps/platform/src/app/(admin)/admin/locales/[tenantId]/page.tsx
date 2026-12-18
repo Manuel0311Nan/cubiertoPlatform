@@ -6,6 +6,8 @@ import { adminModuleOverrideAction, adminRenewCheckoutAction, adminStartCheckout
 import { getTenantBillingAdmin } from "@/modules/billing/application/admin";
 import { isBillingEnabled } from "@/modules/billing/application/deps";
 import { formatEuros } from "@/modules/billing/domain/amounts";
+import { listImpersonationLog } from "@/modules/identity/application/impersonation";
+import { ImpersonationAdminCard } from "@/modules/identity/ui/impersonation-admin-card";
 import { appBaseUrl } from "@/modules/menu/infra/app-url";
 import { getWebsiteAdmin } from "@/modules/sites/application/venue-site";
 import { WebsiteAdminCard } from "@/modules/sites/ui/website-admin-card";
@@ -15,7 +17,7 @@ import { SubmitButton } from "@/ui/forms/submit-button";
 const t = es.billing.admin.detail;
 
 type Params = Promise<{ tenantId: string }>;
-type Search = Promise<{ alta?: string; pago?: string; error?: string; modulo?: string; m?: string; web?: string }>;
+type Search = Promise<{ alta?: string; pago?: string; error?: string; modulo?: string; m?: string; web?: string; entrar?: string }>;
 
 /** `<slug>.<PLATFORM_DOMAIN>` con el mismo protocolo y puerto que `app.` (en local, `<slug>.localhost:3000`). */
 function venueSiteUrl(slug: string): string {
@@ -49,7 +51,7 @@ export default async function TenantDetailPage({ params, searchParams }: { param
   const data = await getTenantBillingAdmin(tenantId);
   if (!data) notFound();
   const { tenant, subscription, pendingCheckout } = data;
-  const website = await getWebsiteAdmin(tenant.id);
+  const [website, impersonationLog] = await Promise.all([getWebsiteAdmin(tenant.id), listImpersonationLog(tenant.id)]);
   const billingEnabled = isBillingEnabled();
 
   return (
@@ -71,6 +73,8 @@ export default async function TenantDetailPage({ params, searchParams }: { param
       {query.error ? <Alert>{t.errors[query.error] ?? t.errors.STRIPE_ERROR}</Alert> : null}
       {query.modulo === "ok" ? <Notice>{t.overrideSaved}</Notice> : null}
       {query.modulo === "REASON_REQUIRED" ? <Alert>{t.reasonRequired}</Alert> : null}
+
+      <ImpersonationAdminCard tenantId={tenant.id} error={query.entrar} log={impersonationLog} />
 
       <section aria-labelledby="payment-title" className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-5">
         <h2 id="payment-title" className="text-[1.25rem] font-[750]">

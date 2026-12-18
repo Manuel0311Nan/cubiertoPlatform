@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { es } from "@/i18n/es";
+import { support } from "@/i18n/es-soporte";
 import { signOutAction } from "@/modules/identity/actions";
 import { mobileTabs } from "@/modules/tenancy/domain/panel-sections";
 import type { PanelContext } from "@/modules/tenancy/panel";
 import { PanelIcon } from "./icons";
+import { ImpersonationBanner } from "./impersonation-banner";
 import { NavLink } from "./nav-link";
 
 const t = es.panel;
@@ -23,6 +25,7 @@ export function PanelShell({ panel, children }: { panel: PanelContext; children:
   const tenantName = panel.venue?.name ?? panel.membership.tenantName;
   const address = venueLine(panel);
   const tabs = mobileTabs(panel.sections);
+  const impersonation = panel.impersonation;
 
   return (
     <div className="min-h-dvh md:flex">
@@ -60,7 +63,7 @@ export function PanelShell({ panel, children }: { panel: PanelContext; children:
         <div className="mt-auto flex flex-col gap-2 px-3 text-sm leading-snug">
           <p>
             <span className="block font-[650] break-all">{panel.user.name ?? panel.user.email}</span>
-            <span className="opacity-85">{t.roles[panel.membership.role]}</span>
+            <span className="opacity-85">{impersonation ? support.banner.role : t.roles[panel.membership.role]}</span>
           </p>
           {panel.isSuperadmin ? (
             <Link href="/admin" className="font-[650] underline underline-offset-3">
@@ -80,9 +83,19 @@ export function PanelShell({ panel, children }: { panel: PanelContext; children:
         {address ? <p className="text-sm opacity-85">{address}</p> : null}
       </header>
 
-      <main id="contenido" tabIndex={-1} className="min-w-0 flex-1 px-5 pt-6 pb-28 outline-none md:px-9 md:py-8">
-        {children}
-      </main>
+      <div className="min-w-0 flex-1">
+        {impersonation ? (
+          <ImpersonationBanner
+              tenantName={tenantName}
+              canWrite={impersonation.canWrite}
+              expiresAt={impersonation.expiresAt.toISOString()}
+              timeZone={panel.venue?.timezone ?? "Europe/Madrid"}
+            />
+        ) : null}
+        <main id="contenido" tabIndex={-1} className="min-w-0 px-5 pt-6 pb-28 outline-none md:px-9 md:py-8">
+          {children}
+        </main>
+      </div>
 
       <nav aria-label={t.navLabel} className="tab-bar md:hidden">
         <ul style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }}>

@@ -328,6 +328,15 @@ Cuándo cambiarlo, en este orden:
 - Impersonación de un tenant en modo lectura por defecto; cada inicio y fin queda en `AuditLog`.
 - Activar o suspender módulos manualmente con motivo obligatorio.
 
+**"Entrar en su panel" (impersonación), construido el 15/12/2026.** Para ayudar a un local que no sabe hacer algo, sin pedirle su enlace de entrada.
+- En la ficha del local (`/admin/locales/<id>`), "Entrar en su panel" con **motivo obligatorio** (3 a 200 caracteres). Abre `/panel` de ese local como lo ve su responsable (papel `OWNER`, todos sus módulos y Ajustes). El superadmin no se hace miembro del local: la entrada se guarda en su propia sesión (`Session.impersonated*`).
+- **Solo lectura por defecto.** Ve todas las pantallas y descarga lo mismo que el local (QR, carta en PDF), pero cualquier botón o formulario que guarde algo vuelve a la misma página con "No se ha guardado nada: estás en solo lectura" y sin tocar nada. Se aplica en un solo sitio (`requireTenant`), por el que pasan todas las Server Actions del panel, con y sin JavaScript.
+- **Permitir cambios:** desde el aviso del panel, solo marcando la casilla "Confirmo que voy a guardar cambios en el panel de <local>, a petición del local". "Volver a solo lectura" lo deshace.
+- **Aviso fijo** arriba del panel mientras dura (azafrán en solo lectura, tomate con cambios permitidos), con la hora a la que acaba y "Salir de su panel". En el pie del menú, "Superadmin (soporte)" en lugar del papel. En el superadmin, una franja "Sigues dentro del panel de <local>" con "Volver a su panel" y "Salir de su panel".
+- **Dura 60 minutos.** Después, o si el usuario deja de ser superadmin o el local se borra, la entrada se cierra sola en la siguiente petición. Entrar en otro local cierra la anterior; "Salir" del todo (cerrar sesión) también.
+- **Auditoría del local** (`AuditLog`, actor el superadmin): `impersonation.start` (motivo, modo y hora de fin), `impersonation.write_enabled`, `impersonation.write_disabled`, `impersonation.action` (cada envío en modo edición, solo con la página, sin lo enviado) e `impersonation.end` (`cause`: `exit`, `expired`, `switched`, `sign_out`, `not_superadmin` o `tenant_gone`, y los minutos). Además, cada acción guarda sus propias entradas como siempre, con el superadmin como actor. La ficha del local enseña las últimas entradas y salidas con su motivo.
+- Una entrada que se queda abierta en una sesión que ya no se usa no deja `impersonation.end`: vale la hora de fin de `impersonation.start`.
+
 ### PLT-10 · RGPD
 - Exportar en JSON los datos personales de un comensal o usuario a petición (superadmin).
 - Borrado/anonimización de un comensal a petición, registrado en auditoría.
@@ -392,4 +401,5 @@ Como encargado quiero ver al entrar cómo va el día: los turnos, quién llega a
 - [ ] ¿Precio anual con descuento desde el MVP o más adelante?
 - [ ] Impago del módulo `SITE`: la web es un despliegue aparte y no se apaga sola. ¿Se pausa a mano su proyecto de Vercel, se muestra un aviso o se deja la web y solo se corta el mantenimiento?
 - [ ] Ajustes de reservas (RES-11): hoy Ajustes es solo de `OWNER`. ¿El encargado con papel `STAFF` necesita cambiar algo de ahí (días cerrados, por ejemplo)? Relacionado con el tercer papel de la vista D19 (`diseno/README.md` §5).
+- [ ] PLT-09, "Entrar en su panel": ¿se avisa al responsable del local (email o aviso en su panel) cuando el superadmin entra o guarda cambios? Hoy solo queda en la auditoría. Conviene que el contrato con el local (condiciones del servicio) diga que soporte puede entrar a petición suya.
 - [ ] ¿Cuánto dura la sesión del panel? Hoy, 7 días desde el último uso (lo que trae Better Auth). En la tablet de sala quizá convenga más.

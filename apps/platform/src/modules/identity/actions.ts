@@ -5,11 +5,12 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { dispatchOutboxEvent } from "@/modules/notifications/application/outbox";
 import { selectActiveTenant } from "./application/active-tenant";
+import { endImpersonation } from "./application/impersonation";
 import { acceptInvitation, reissueInvitation, requestNewInvitation } from "./application/invitations";
 import { requestSignInLink, signInDirectly, signOut } from "./application/sign-in";
 import { INVITATION_PATH } from "./domain/invitation";
 import { AFTER_SIGN_IN_PATH } from "./infra/auth";
-import { CHOOSE_TENANT_PATH, requireSession, requireSuperadmin } from "./session";
+import { CHOOSE_TENANT_PATH, getCurrentSession, requireSession, requireSuperadmin } from "./session";
 import { signInEmailSchema } from "./domain/sign-in";
 import { SIGN_IN_PATH } from "./infra/auth";
 
@@ -31,6 +32,9 @@ export async function requestSignInLinkAction(previous: SignInFormState, formDat
 }
 
 export async function signOutAction(): Promise<void> {
+  // PLT-09: si el superadmin estaba dentro del panel de un local, la entrada se cierra y se registra.
+  const session = await getCurrentSession();
+  if (session) await endImpersonation({ userId: session.user.id, sessionId: session.session.id, cause: "sign_out" });
   await signOut(await headers());
   redirect(SIGN_IN_PATH);
 }
