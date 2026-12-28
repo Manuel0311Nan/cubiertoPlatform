@@ -207,12 +207,9 @@ export const billing = {
       cta: "Pagar la factura",
     },
     adminAlert: {
-      subject: (tenant: string, kind: string) => (kind === "SUSPENDED" ? `Cobros: ${tenant} suspendido por impago` : `Cobros: adeudo SEPA rechazado en ${tenant}`),
-      title: (kind: string) => (kind === "SUSPENDED" ? "Local suspendido por impago" : "Adeudo SEPA rechazado"),
-      body: (tenant: string, kind: string) =>
-        kind === "SUSPENDED"
-          ? `${tenant} lleva más de 14 días sin pagar. Sus módulos están suspendidos hasta que pague.`
-          : `El banco ha rechazado el adeudo del alta de ${tenant}. Sus módulos están en periodo de gracia.`,
+      subject: (tenant: string, kind: string) => `Cobros: ${adminAlertKind(kind).subject} · ${tenant}`,
+      title: (kind: string) => adminAlertKind(kind).title,
+      body: (tenant: string, kind: string) => adminAlertKind(kind).body(tenant),
       cta: "Ver la ficha del local",
       footer: "Aviso automático de Cubierto para el superadmin.",
     },
@@ -224,3 +221,38 @@ export const billing = {
     footer: "Cubierto · Sin permanencia: te das de baja cuando quieras desde el panel.",
   },
 };
+
+/** Textos del aviso al superadmin según el motivo (BillingAlertKind de `billing`). */
+const ADMIN_ALERT_KINDS = {
+  SUSPENDED: {
+    subject: "local suspendido por impago",
+    title: "Local suspendido por impago",
+    body: (tenant: string) => `${tenant} lleva más de 14 días sin pagar. Sus módulos están suspendidos hasta que pague.`,
+  },
+  SEPA_FAILED: {
+    subject: "adeudo SEPA rechazado",
+    title: "Adeudo SEPA rechazado",
+    body: (tenant: string) => `El banco ha rechazado el adeudo del alta de ${tenant}. Sus módulos están en periodo de gracia.`,
+  },
+  DISPUTE: {
+    subject: "pago disputado",
+    title: "Han disputado un pago",
+    body: (tenant: string) =>
+      `${tenant} (o su banco) ha disputado un cobro. Responde en Stripe antes del plazo que indica, con la factura y lo que hayas hablado con el local. Sus módulos siguen igual.`,
+  },
+  REFUND: {
+    subject: "devolución hecha",
+    title: "Se ha devuelto un pago",
+    body: (tenant: string) => `Se ha devuelto un cobro de ${tenant} desde Stripe. Si no la hiciste tú, revísala en Stripe. Sus módulos siguen igual.`,
+  },
+  FRAUD_WARNING: {
+    subject: "aviso de fraude",
+    title: "Aviso de posible fraude",
+    body: (tenant: string) =>
+      `El banco de la tarjeta avisa de un posible fraude en un cobro de ${tenant}. Revísalo en Stripe: devolverlo a tiempo evita una disputa. Sus módulos siguen igual.`,
+  },
+} as const;
+
+function adminAlertKind(kind: string) {
+  return ADMIN_ALERT_KINDS[kind as keyof typeof ADMIN_ALERT_KINDS] ?? ADMIN_ALERT_KINDS.SEPA_FAILED;
+}

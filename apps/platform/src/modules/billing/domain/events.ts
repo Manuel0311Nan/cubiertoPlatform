@@ -3,8 +3,11 @@ export const BILLING_WELCOME_EVENT = "billing.welcome";
 export const BILLING_PAYMENT_FAILED_EVENT = "billing.payment_failed";
 export const BILLING_ADMIN_ALERT_EVENT = "billing.admin_alert";
 
-/** Por qué se avisa al superadmin (05-pagos §5 y BILL-09). */
-export type BillingAlertKind = "SEPA_FAILED" | "SUSPENDED";
+/**
+ * Por qué se avisa al superadmin (05-pagos §5, BILL-08 y BILL-09). Disputas, devoluciones y avisos de
+ * fraude no cambian el estado del local: Manuel decide qué hacer desde Stripe.
+ */
+export type BillingAlertKind = "SEPA_FAILED" | "SUSPENDED" | "DISPUTE" | "REFUND" | "FRAUD_WARNING";
 
 export interface BillingWelcomePayload {
   tenantId: string;
@@ -32,6 +35,8 @@ export interface BillingEvent {
   subscriptionId: string | null;
   invoiceId: string | null;
   checkoutSessionId: string | null;
+  /** Cargo de una disputa, devolución o aviso de fraude: de él sale el cliente si el evento no lo trae. */
+  chargeId: string | null;
 }
 
 export const HANDLED_STRIPE_EVENTS = [
@@ -45,7 +50,17 @@ export const HANDLED_STRIPE_EVENTS = [
   "invoice.paid",
   "invoice.payment_failed",
   "customer.updated",
+  "charge.dispute.created",
+  "charge.refunded",
+  "radar.early_fraud_warning.created",
 ] as const;
+
+/** Eventos de riesgo: solo avisan al superadmin (BILL-08). */
+export const RISK_ALERTS: Readonly<Record<string, BillingAlertKind>> = {
+  "charge.dispute.created": "DISPUTE",
+  "charge.refunded": "REFUND",
+  "radar.early_fraud_warning.created": "FRAUD_WARNING",
+};
 
 export function isHandledStripeEvent(type: string): boolean {
   return (HANDLED_STRIPE_EVENTS as readonly string[]).includes(type);

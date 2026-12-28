@@ -14,6 +14,7 @@ export class FakeBillingGateway implements BillingGateway {
   invoices = new Map<string, InvoiceSnapshot>();
   sessions = new Map<string, CheckoutSessionSnapshot & { url: string; expiresAt: Date; input: unknown }>();
   expired: string[] = [];
+  charges = new Map<string, string | null>();
   idempotencyKeys: string[] = [];
   failNextCheckout = false;
   failNextUpdate = false;
@@ -88,6 +89,11 @@ export class FakeBillingGateway implements BillingGateway {
     if (!session) throw new Error(`No such session ${id}`);
     const { id: sid, customerId, subscriptionId, status, paymentStatus } = session;
     return { id: sid, customerId, subscriptionId, status, paymentStatus };
+  }
+
+  async getChargeCustomerId(id: string) {
+    if (!this.charges.has(id)) throw new Error(`No such charge ${id}`);
+    return this.charges.get(id) ?? null;
   }
 
   /** Simula que el cliente paga el Checkout: crea la suscripción y la primera factura. */

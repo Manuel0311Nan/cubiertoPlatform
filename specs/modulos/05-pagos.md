@@ -41,7 +41,7 @@ Fuente de verdad comercial: `../01-contexto.md` §4. La web comercial (`zoenlab-
 | Dónde se paga | **Stripe Checkout** (página de Stripe) para el alta y para añadir módulos; **portal de cliente** para tarjeta, facturas y baja | La plataforma nunca ve datos de pago (PCI SAQ A). Menos código y menos riesgo |
 | Una suscripción por local | Cada tenant tiene como mucho una suscripción viva, con un *item* por módulo o un único *item* de pack | Una sola factura al mes; altas y bajas son cambios de *items* |
 | Primer pago | Checkout en modo `subscription` con los precios mensuales y el precio de alta como línea de pago único. Stripe lo cobra solo en la primera factura | Un pago, una factura, sin pasos a mano |
-| Métodos de pago | Tarjeta y adeudo SEPA (domiciliación) | La domiciliación es lo habitual para recibos recurrentes de empresa en España |
+| Métodos de pago | Tarjeta y adeudo SEPA (domiciliación). Se activan en el dashboard de Stripe y el Checkout filtra solo esos dos | La domiciliación es lo habitual para recibos recurrentes de empresa en España |
 | IVA | Tipos de impuesto manuales de Stripe: `IVA 21 %` exclusivo, `jurisdiction: ES`. Sin Stripe Tax en el MVP | Todos los clientes son empresas o autónomos de la península. Revisar si se vende fuera |
 | Facturas | Las genera Stripe Billing en cada cobro, con numeración correlativa de la cuenta, datos fiscales de Manuel y NIF del cliente | Ver §8: hace falta un sistema Veri\*factu antes del 1/7/2027 |
 | Managed Payments | Desactivado en cada Checkout (`managed_payments.enabled: false`), esté como esté el ajuste de la cuenta de Stripe | Con Managed Payments el vendedor ante el cliente es Stripe, que calcula el IVA y emite la factura. Aquí factura Manuel. Además, no admite recoger el NIF ni fijar tarjeta y SEPA |
@@ -191,7 +191,7 @@ Como Manuel quiero que, al dar de alta un local, su dueño pague cuota y alta en
 ### BILL-08 · Webhooks
 Sustituye el detalle de PLT-07.
 - Route handler `POST /api/webhooks/stripe` (runtime Node), lee el cuerpo en crudo y verifica la firma con `STRIPE_WEBHOOK_SECRET`. Firma inválida → 400 y Sentry.
-- Eventos: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.created|updated|deleted`, `invoice.finalized`, `invoice.paid`, `invoice.payment_failed`, `customer.updated`.
+- Eventos: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.created|updated|deleted`, `invoice.finalized`, `invoice.paid`, `invoice.payment_failed`, `customer.updated`, y los de riesgo `charge.dispute.created`, `charge.refunded` y `radar.early_fraud_warning.created`, que solo avisan al superadmin por email (el local sale del cliente del cargo) y no cambian los módulos.
 - Idempotencia: el `event.id` se guarda en `ProcessedWebhook` en la misma transacción que los cambios; un evento repetido responde 200 sin efectos.
 - No se fía del orden de llegada: ante cualquier evento de suscripción, se lee la suscripción actual de Stripe (fuera de la transacción) y se aplica su estado completo.
 - Los emails que provoca un evento se escriben en el outbox (PLT-08), nunca se envían desde el webhook.

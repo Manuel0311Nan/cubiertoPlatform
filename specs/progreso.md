@@ -378,6 +378,7 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 | 12/12 | Nombre corto de la mesa para el plano opcional (8 caracteres) y ajuste automático del nombre a la mesa (letra más pequeña y luego "…") | Manuel: los nombres largos se montaban sobre otras mesas. El nombre normal sigue sirviendo para el QR, las reservas y la lista; el corto solo cambia el dibujo. Sin unicidad: dos mesas pueden llamarse igual en el plano si el dueño quiere |
 | 7/12 | "Reservada" como cuarto estado de la mesa en la sala: tiene una reserva más tarde en el turno | Con la vista por turno, el personal quiere saber qué mesas no puede dar a un walk-in aunque ahora estén libres |
 | 28/12 | El Checkout desactiva Managed Payments en cada petición | La cuenta de Stripe lo trae activado por defecto y rechazaba el pago con un 400. Con él, el vendedor y la factura serían de Stripe y no de Manuel (05-pagos §4) |
+| 28/12 | El webhook avisa al superadmin de disputas, devoluciones y avisos de fraude, y el Checkout lleva `integration_identifier`. Se mantiene el filtro de tarjeta y SEPA | Sin esos avisos, una disputa se pierde por plazo sin que nadie lo vea. El filtro evita que salga en el pago otro método activado en Stripe por error |
 
 ## Decisiones pendientes que afectan a lo construido
 - Módulos activos sin pago en el alta (PLT-01): ahora es una opción ("Sin pago, cortesía") junto a las de pago.

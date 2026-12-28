@@ -18,10 +18,15 @@ function idOf(value: unknown): string | null {
 export function toBillingEvent(event: Stripe.Event): BillingEvent | null {
   if (!isHandledStripeEvent(event.type)) return null;
   const object = event.data.object as unknown as Record<string, unknown>;
-  const base = { id: event.id, type: event.type, customerId: idOf(object.customer), subscriptionId: null, invoiceId: null, checkoutSessionId: null };
+  const base = { id: event.id, type: event.type, customerId: idOf(object.customer), subscriptionId: null, invoiceId: null, checkoutSessionId: null, chargeId: null };
   if (event.type.startsWith("checkout.session.")) return { ...base, checkoutSessionId: idOf(object.id) };
   if (event.type.startsWith("customer.subscription.")) return { ...base, subscriptionId: idOf(object.id) };
   if (event.type.startsWith("invoice.")) return { ...base, invoiceId: idOf(object.id) };
   if (event.type === "customer.updated") return { ...base, customerId: idOf(object.id) };
+  if (event.type === "charge.refunded") return { ...base, chargeId: idOf(object.id) };
+  // La disputa y el aviso de fraude no traen el cliente: sale del cargo.
+  if (event.type === "charge.dispute.created" || event.type === "radar.early_fraud_warning.created") {
+    return { ...base, chargeId: idOf(object.charge) };
+  }
   return null;
 }

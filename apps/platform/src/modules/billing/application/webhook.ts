@@ -3,6 +3,7 @@ import {
   BILLING_ADMIN_ALERT_EVENT,
   BILLING_PAYMENT_FAILED_EVENT,
   BILLING_WELCOME_EVENT,
+  RISK_ALERTS,
   type BillingAdminAlertPayload,
   type BillingEvent,
   type BillingPaymentFailedPayload,
@@ -43,7 +44,12 @@ async function readFresh(event: BillingEvent, deps: BillingDeps): Promise<Fresh>
   const invoice = event.invoiceId ? await gateway.getInvoice(event.invoiceId) : null;
   const subscriptionId = event.subscriptionId ?? session?.subscriptionId ?? invoice?.subscriptionId ?? null;
   const subscription = subscriptionId ? await gateway.getSubscription(subscriptionId) : null;
-  const customerId = event.customerId ?? session?.customerId ?? subscription?.customerId ?? invoice?.customerId ?? null;
+  const customerId =
+    event.customerId ??
+    session?.customerId ??
+    subscription?.customerId ??
+    invoice?.customerId ??
+    (event.chargeId ? await gateway.getChargeCustomerId(event.chargeId) : null);
   const customer = event.type === "customer.updated" && customerId ? await gateway.getCustomer(customerId) : null;
   return { session, invoice, subscription, customer, customerId };
 }
@@ -115,6 +121,16 @@ export async function handleBillingEvent(event: BillingEvent, deps: BillingDeps)
           tenantId: tenant.id,
           tenantName: tenant.name,
           kind: "SEPA_FAILED",
+        } satisfies BillingAdminAlertPayload),
+      );
+    }
+    const riskKind = RISK_ALERTS[event.type];
+    if (riskKind) {
+      outboxEventIds.push(
+        await addOutbox(tx, BILLING_ADMIN_ALERT_EVENT, {
+          tenantId: tenant.id,
+          tenantName: tenant.name,
+          kind: riskKind,
         } satisfies BillingAdminAlertPayload),
       );
     }

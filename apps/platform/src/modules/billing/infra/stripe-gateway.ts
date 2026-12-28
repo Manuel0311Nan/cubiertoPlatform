@@ -131,6 +131,9 @@ function wrap<T>(what: string, run: () => Promise<T>): Promise<T> {
   });
 }
 
+/** Etiqueta del flujo de alta en el dashboard de Stripe (con sufijo aleatorio fijo, como pide Stripe). */
+const CHECKOUT_INTEGRATION_ID = "cubierto_alta_qhzmwpte";
+
 export function createStripeGateway(stripe: Stripe = getStripe()): BillingGateway {
   return {
     createCustomer: (input, idempotencyKey) =>
@@ -161,9 +164,11 @@ export function createStripeGateway(stripe: Stripe = getStripe()): BillingGatewa
             // de Stripe, y aquí factura Manuel con su propio IVA y el NIF del local (05-pagos §4). Además, Stripe
             // rechaza con él los métodos de pago, `customer_update` y `tax_id_collection` de esta sesión.
             managed_payments: { enabled: false },
+            integration_identifier: CHECKOUT_INTEGRATION_ID,
             customer: input.customerId,
             locale: "es",
             line_items: keys.map((key) => ({ price: prices.get(key) as string, quantity: 1, tax_rates: [vat] })),
+            // Filtro sobre los métodos activos en el dashboard: tarjeta y SEPA (05-pagos §4).
             allowed_payment_method_types: ["card", "sepa_debit"],
             billing_address_collection: "required",
             tax_id_collection: { enabled: true, required: "if_supported" },
@@ -258,5 +263,11 @@ export function createStripeGateway(stripe: Stripe = getStripe()): BillingGatewa
           await stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: cancel, expand: SUBSCRIPTION_EXPAND }, { idempotencyKey }),
         ),
       ),
+
+    getChargeCustomerId: (id) =>
+      wrap("leer cargo", async () => {
+        const charge = await stripe.charges.retrieve(id);
+        return idOf(charge.customer);
+      }),
   };
 }

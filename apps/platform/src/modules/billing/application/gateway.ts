@@ -47,6 +47,8 @@ export interface BillingGateway {
   ): Promise<SubscriptionSnapshot>;
   /** BILL-06: baja de todo al final del periodo (`true`) o deshacerla (`false`). */
   setCancelAtPeriodEnd(subscriptionId: string, cancel: boolean, idempotencyKey: string): Promise<SubscriptionSnapshot>;
+  /** Cliente de un cargo (disputas, devoluciones y avisos de fraude); null si no tiene. */
+  getChargeCustomerId(id: string): Promise<string | null>;
 }
 
 /** Fallo al hablar con Stripe (red, clave, parámetros). Quien llama da un mensaje claro y lo reporta. */
