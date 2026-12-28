@@ -377,6 +377,7 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 | 7/12 | La búsqueda RGPD va por Server Action y no por la dirección | El email o el teléfono de quien pide sus datos no queda en el historial ni en los logs de Vercel |
 | 12/12 | Nombre corto de la mesa para el plano opcional (8 caracteres) y ajuste automático del nombre a la mesa (letra más pequeña y luego "…") | Manuel: los nombres largos se montaban sobre otras mesas. El nombre normal sigue sirviendo para el QR, las reservas y la lista; el corto solo cambia el dibujo. Sin unicidad: dos mesas pueden llamarse igual en el plano si el dueño quiere |
 | 7/12 | "Reservada" como cuarto estado de la mesa en la sala: tiene una reserva más tarde en el turno | Con la vista por turno, el personal quiere saber qué mesas no puede dar a un walk-in aunque ahora estén libres |
+| 28/12 | El Checkout desactiva Managed Payments en cada petición | La cuenta de Stripe lo trae activado por defecto y rechazaba el pago con un 400. Con él, el vendedor y la factura serían de Stripe y no de Manuel (05-pagos §4) |
 
 ## Decisiones pendientes que afectan a lo construido
 - Módulos activos sin pago en el alta (PLT-01): ahora es una opción ("Sin pago, cortesía") junto a las de pago.

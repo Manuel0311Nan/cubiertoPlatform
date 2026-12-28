@@ -44,6 +44,7 @@ Fuente de verdad comercial: `../01-contexto.md` §4. La web comercial (`zoenlab-
 | Métodos de pago | Tarjeta y adeudo SEPA (domiciliación) | La domiciliación es lo habitual para recibos recurrentes de empresa en España |
 | IVA | Tipos de impuesto manuales de Stripe: `IVA 21 %` exclusivo, `jurisdiction: ES`. Sin Stripe Tax en el MVP | Todos los clientes son empresas o autónomos de la península. Revisar si se vende fuera |
 | Facturas | Las genera Stripe Billing en cada cobro, con numeración correlativa de la cuenta, datos fiscales de Manuel y NIF del cliente | Ver §8: hace falta un sistema Veri\*factu antes del 1/7/2027 |
+| Managed Payments | Desactivado en cada Checkout (`managed_payments.enabled: false`), esté como esté el ajuste de la cuenta de Stripe | Con Managed Payments el vendedor ante el cliente es Stripe, que calcula el IVA y emite la factura. Aquí factura Manuel. Además, no admite recoger el NIF ni fijar tarjeta y SEPA |
 | Bajas | Siempre al final del periodo pagado. Sin permanencia y sin devolución del mes en curso | Es lo que promete la web comercial |
 | Altas a mitad de mes | Se prorratean y se cobran en la siguiente factura | El cliente no recibe dos cargos el mismo mes |
 | Activación | Solo por webhook. Volver de Checkout no activa nada | `success_url` se puede abrir sin haber pagado |

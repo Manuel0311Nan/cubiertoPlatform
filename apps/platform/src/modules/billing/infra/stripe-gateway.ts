@@ -157,6 +157,10 @@ export function createStripeGateway(stripe: Stripe = getStripe()): BillingGatewa
         const session = await stripe.checkout.sessions.create(
           {
             mode: "subscription",
+            // Sin Managed Payments aunque la cuenta lo tenga activado por defecto: ahí el vendedor y el IVA son
+            // de Stripe, y aquí factura Manuel con su propio IVA y el NIF del local (05-pagos §4). Además, Stripe
+            // rechaza con él los métodos de pago, `customer_update` y `tax_id_collection` de esta sesión.
+            managed_payments: { enabled: false },
             customer: input.customerId,
             locale: "es",
             line_items: keys.map((key) => ({ price: prices.get(key) as string, quantity: 1, tax_rates: [vat] })),
