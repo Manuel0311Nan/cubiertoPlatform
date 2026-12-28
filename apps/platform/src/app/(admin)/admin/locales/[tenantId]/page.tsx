@@ -5,7 +5,11 @@ import { es } from "@/i18n/es";
 import { adminModuleOverrideAction, adminRenewCheckoutAction, adminStartCheckoutAction } from "@/modules/billing/actions";
 import { getTenantBillingAdmin } from "@/modules/billing/application/admin";
 import { isBillingEnabled } from "@/modules/billing/application/deps";
+import { getSiteSetupView } from "@/modules/billing/application/site-setup";
 import { formatEuros } from "@/modules/billing/domain/amounts";
+import { fullSetupCents, SETUP_MODES } from "@/modules/billing/domain/setup-price";
+import { SetupChoice } from "@/modules/billing/ui/setup-choice";
+import { SiteSetupCard } from "@/modules/billing/ui/site-setup-card";
 import { listImpersonationLog } from "@/modules/identity/application/impersonation";
 import { ImpersonationAdminCard } from "@/modules/identity/ui/impersonation-admin-card";
 import { appBaseUrl } from "@/modules/menu/infra/app-url";
@@ -50,9 +54,14 @@ export default async function TenantDetailPage({ params, searchParams }: { param
   const [{ tenantId }, query] = await Promise.all([params, searchParams]);
   const data = await getTenantBillingAdmin(tenantId);
   if (!data) notFound();
-  const { tenant, subscription, pendingCheckout } = data;
-  const [website, impersonationLog] = await Promise.all([getWebsiteAdmin(tenant.id), listImpersonationLog(tenant.id)]);
+  const { tenant, subscription, pendingCheckout, setupDiscount } = data;
+  const pendingSetup = pendingCheckout?.request.setupCents;
   const billingEnabled = isBillingEnabled();
+  const [website, impersonationLog, siteSetup] = await Promise.all([
+    getWebsiteAdmin(tenant.id),
+    listImpersonationLog(tenant.id),
+    billingEnabled ? getSiteSetupView(tenant.id, new Date()) : null,
+  ]);
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-5 py-7 md:px-8">
@@ -70,6 +79,9 @@ export default async function TenantDetailPage({ params, searchParams }: { param
       {query.alta === "pago" ? <Notice>{t.createdWithPayment}</Notice> : null}
       {query.alta === "pago-fallido" ? <Alert>{t.paymentFailed}</Alert> : null}
       {query.pago === "listo" ? <Notice>{t.checkoutCreated}</Notice> : null}
+      {query.pago === "web" ? <Notice>{t.site.created}</Notice> : null}
+      {query.pago === "web-enviado" ? <Notice>{t.site.createdAndSent}</Notice> : null}
+      {query.pago === "web-gratis" ? <Notice>{t.site.addedFree}</Notice> : null}
       {query.error ? <Alert>{t.errors[query.error] ?? t.errors.STRIPE_ERROR}</Alert> : null}
       {query.modulo === "ok" ? <Notice>{t.overrideSaved}</Notice> : null}
       {query.modulo === "REASON_REQUIRED" ? <Alert>{t.reasonRequired}</Alert> : null}
@@ -102,6 +114,11 @@ export default async function TenantDetailPage({ params, searchParams }: { param
               )
             : t.noInvoice}
         </p>
+        {setupDiscount ? (
+          <p className="text-[0.9375rem]">
+            {t.setupDiscount(formatEuros(setupDiscount.totalCents), formatEuros(setupDiscount.fullCents), setupDiscount.at)}
+          </p>
+        ) : null}
         {tenant.stripeCustomerId ? (
           <a href={stripeDashboardUrl(tenant.stripeCustomerId)} className="link self-start py-1" target="_blank" rel="noreferrer">
             {t.stripeLink}
@@ -111,6 +128,9 @@ export default async function TenantDetailPage({ params, searchParams }: { param
         {pendingCheckout ? (
           <div className="flex flex-col gap-2 rounded-xl border-2 border-saffron p-3">
             <p className="font-[650]">{t.pendingLink}</p>
+            {pendingSetup !== undefined ? (
+              <p className="text-sm">{t.setupPending(formatEuros(pendingSetup), formatEuros(pendingCheckout.request.setupFullCents ?? 0))}</p>
+            ) : null}
             {!pendingCheckout.expired && pendingCheckout.url && pendingCheckout.expiresAt ? (
               <>
                 <p className="text-sm break-all">
@@ -157,18 +177,26 @@ export default async function TenantDetailPage({ params, searchParams }: { param
             <label className="check">
               <input type="checkbox" name="pilot" defaultChecked={pendingCheckout?.request.pilot} aria-describedby="pilot-hint" />
               <span>
-                {t.pilotLabel}
+                {t.pilotLabel(formatEuros(fullSetupCents("pilot_setup")))}
                 <span id="pilot-hint" className="block text-sm text-mute">
                   {t.pilotHint}
                 </span>
               </span>
             </label>
+            <SetupChoice
+              modes={SETUP_MODES}
+              hint={es.billing.admin.setup.hint}
+              defaultMode={pendingSetup === undefined ? "full" : pendingSetup === 0 ? "free" : "reduced"}
+              defaultEuros={pendingSetup ? String(Math.ceil(pendingSetup / 100)) : ""}
+            />
             <SubmitButton className="btn btn-primary self-start" pendingLabel={`${t.checkoutSubmit}…`}>
               {t.checkoutSubmit}
             </SubmitButton>
           </form>
         </section>
       ) : null}
+
+      {siteSetup ? <SiteSetupCard tenantId={tenant.id} setup={siteSetup} /> : null}
 
       <WebsiteAdminCard tenantId={tenant.id} website={website} siteUrl={venueSiteUrl(tenant.slug)} result={query.web} />
 

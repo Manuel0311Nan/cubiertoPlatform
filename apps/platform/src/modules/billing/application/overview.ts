@@ -134,6 +134,6 @@ export async function getBillingBanner(tenantId: string, now: Date = new Date())
     }
     return { kind: "PAST_DUE", suspendsAt, payUrl };
   }
-  const pending = await db.billingCheckout.findFirst({ where: { status: "OPEN" }, select: { id: true } });
+  const pending = await db.billingCheckout.findFirst({ where: { status: "OPEN", kind: "SIGNUP" }, select: { id: true } });
   return pending ? { kind: "PAYMENT_PENDING" } : null;
 }

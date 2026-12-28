@@ -1,5 +1,6 @@
 import { getSystemDb, getTenantDb } from "@cubierto/db";
 import { MODULE_KEYS, type ModuleKeyValue, type ModuleStatusValue } from "@/modules/tenancy/domain/modules";
+import { checkoutRequestSchema } from "../domain/plan";
 import type { SubscriptionItemSnapshot } from "../domain/snapshots";
 import { billedModules, isLiveSubscriptionStatus, moduleStatusFor } from "../domain/state";
 import { findPendingCheckout, type PendingCheckout } from "./checkout";
@@ -25,6 +26,8 @@ export interface TenantBillingAdmin {
   pendingCheckout: PendingCheckout | null;
   lastInvoice: BillingInvoiceRow | null;
   ownerEmail: string | null;
+  /** Último descuento en el alta que se ha aplicado de verdad (BILL-11). */
+  setupDiscount: { totalCents: number; fullCents: number; at: Date } | null;
 }
 
 /** systemDb para el local (tabla de plataforma, superadmin); sus datos, con getTenantDb. */
@@ -35,7 +38,7 @@ export async function getTenantBillingAdmin(tenantId: string, now: Date = new Da
   });
   if (!tenant) return null;
   const db = getTenantDb(tenantId);
-  const [rows, subscription, pendingCheckout, lastInvoice, invitation] = await Promise.all([
+  const [rows, subscription, pendingCheckout, lastInvoice, invitation, completed] = await Promise.all([
     db.tenantModule.findMany({ select: { module: true, status: true, overrideReason: true } }),
     db.subscription.findFirst(),
     findPendingCheckout(tenantId, now),
@@ -45,6 +48,7 @@ export async function getTenantBillingAdmin(tenantId: string, now: Date = new Da
       select: { id: true, number: true, status: true, totalCents: true, issuedAt: true, pdfUrl: true, hostedUrl: true },
     }),
     db.invitation.findFirst({ where: { role: "OWNER" }, orderBy: { createdAt: "desc" }, select: { email: true } }),
+    db.billingCheckout.findMany({ where: { status: "COMPLETED" }, orderBy: { completedAt: "desc" }, select: { request: true, completedAt: true } }),
   ]);
   const byModule = new Map(rows.map((row) => [row.module, row]));
   const live = subscription && isLiveSubscriptionStatus(subscription.stripeStatus);
@@ -60,7 +64,18 @@ export async function getTenantBillingAdmin(tenantId: string, now: Date = new Da
     pendingCheckout: live ? null : pendingCheckout,
     lastInvoice,
     ownerEmail: invitation?.email ?? null,
+    setupDiscount: lastSetupDiscount(completed),
   };
+}
+
+function lastSetupDiscount(completed: { request: unknown; completedAt: Date | null }[]): TenantBillingAdmin["setupDiscount"] {
+  for (const { request, completedAt } of completed) {
+    const parsed = checkoutRequestSchema.safeParse(request);
+    if (!parsed.success || !completedAt) continue;
+    const { setupCents, setupFullCents } = parsed.data;
+    if (setupCents !== undefined && setupFullCents !== undefined) return { totalCents: setupCents, fullCents: setupFullCents, at: completedAt };
+  }
+  return null;
 }
 
 export type ModuleOverrideAction = "SUSPEND" | "ACTIVATE" | "RELEASE";

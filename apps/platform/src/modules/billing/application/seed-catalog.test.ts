@@ -90,10 +90,10 @@ describe("BILL-01 · catálogo en Stripe", () => {
     expect(state.coupons.get("pilot_10")).toMatchObject({ percent_off: 10, duration: "repeating", duration_in_months: 12 });
   });
 
-  test("BILL-01: el alta del pack es 412,40 € sin IVA, pago único, y las cuotas son mensuales", async () => {
+  test("BILL-01: el alta del pack es 247,11 € sin IVA, pago único, y las cuotas son mensuales", async () => {
     const { stripe, state } = fakeStripe();
     await seedStripeCatalog(stripe);
-    expect(state.prices.find((p) => p.lookup_key === "pack_setup")).toMatchObject({ unit_amount: 41240, recurring: null, tax_behavior: "exclusive" });
+    expect(state.prices.find((p) => p.lookup_key === "pack_setup")).toMatchObject({ unit_amount: 24711, recurring: null, tax_behavior: "exclusive" });
     expect(state.prices.find((p) => p.lookup_key === "pack_monthly")).toMatchObject({ unit_amount: 7900, recurring: { interval: "month" } });
   });
 

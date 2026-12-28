@@ -1,8 +1,9 @@
-import { claimWebhookEvent, getSystemDb, getTenantDb, type Prisma, type TenantTransaction } from "@cubierto/db";
+import { claimWebhookEvent, getSystemDb, getTenantDb } from "@cubierto/db";
 import {
   BILLING_ADMIN_ALERT_EVENT,
   BILLING_PAYMENT_FAILED_EVENT,
   BILLING_WELCOME_EVENT,
+  RISK_ALERTS,
   type BillingAdminAlertPayload,
   type BillingEvent,
   type BillingPaymentFailedPayload,
@@ -11,6 +12,8 @@ import {
 import type { CheckoutSessionSnapshot, CustomerSnapshot, InvoiceSnapshot, SubscriptionSnapshot } from "../domain/snapshots";
 import { billedModules } from "../domain/state";
 import type { BillingDeps } from "./deps";
+import { addOutbox } from "./outbox-events";
+import { findSiteSetup, handleSiteSetupPayment } from "./site-setup";
 import { applySubscriptionSnapshot, upsertInvoice } from "./sync";
 
 /**
@@ -43,14 +46,14 @@ async function readFresh(event: BillingEvent, deps: BillingDeps): Promise<Fresh>
   const invoice = event.invoiceId ? await gateway.getInvoice(event.invoiceId) : null;
   const subscriptionId = event.subscriptionId ?? session?.subscriptionId ?? invoice?.subscriptionId ?? null;
   const subscription = subscriptionId ? await gateway.getSubscription(subscriptionId) : null;
-  const customerId = event.customerId ?? session?.customerId ?? subscription?.customerId ?? invoice?.customerId ?? null;
+  const customerId =
+    event.customerId ??
+    session?.customerId ??
+    subscription?.customerId ??
+    invoice?.customerId ??
+    (event.chargeId ? await gateway.getChargeCustomerId(event.chargeId) : null);
   const customer = event.type === "customer.updated" && customerId ? await gateway.getCustomer(customerId) : null;
   return { session, invoice, subscription, customer, customerId };
-}
-
-async function addOutbox(tx: TenantTransaction, type: string, payload: object): Promise<string> {
-  const event = await tx.outboxEvent.create({ data: { type, payload: payload as Prisma.InputJsonValue }, select: { id: true } });
-  return event.id;
 }
 
 export async function handleBillingEvent(event: BillingEvent, deps: BillingDeps): Promise<WebhookOutcome> {
@@ -72,6 +75,12 @@ export async function handleBillingEvent(event: BillingEvent, deps: BillingDeps)
       where: { id: tenant.id },
       data: { billingName: fresh.customer.name, billingTaxId: fresh.customer.taxId },
     });
+  }
+
+  // BILL-04: el pago del alta de la web de un local que ya paga sigue su propio camino.
+  if (fresh.session) {
+    const setup = await findSiteSetup(tenant.id, fresh.session.id);
+    if (setup) return handleSiteSetupPayment({ event, tenant, setup, session: fresh.session }, deps);
   }
 
   const now = deps.now();
@@ -115,6 +124,16 @@ export async function handleBillingEvent(event: BillingEvent, deps: BillingDeps)
           tenantId: tenant.id,
           tenantName: tenant.name,
           kind: "SEPA_FAILED",
+        } satisfies BillingAdminAlertPayload),
+      );
+    }
+    const riskKind = RISK_ALERTS[event.type];
+    if (riskKind) {
+      outboxEventIds.push(
+        await addOutbox(tx, BILLING_ADMIN_ALERT_EVENT, {
+          tenantId: tenant.id,
+          tenantName: tenant.name,
+          kind: riskKind,
         } satisfies BillingAdminAlertPayload),
       );
     }

@@ -25,7 +25,7 @@ Plataforma SaaS multi-tenant para bares y restaurantes de Alcalá de Henares y e
 
 Comunes: `00-plataforma.md` (PLT-01…12), `04-ia.md` (AI-01…09), `05-pagos.md` (BILL-01…13, Stripe) y `06-formulario-contacto.md` (FORM-01…08, el formulario de las webs de los locales).
 
-**Precios** (sin IVA salvo donde se indica, sin permanencia): carta 24 €/mes · reservas 44 €/mes · web 39 €/mes + alta de 499 € IVA incluido · pack de los tres 79 €/mes + alta de 499 € IVA incluido, que ya cubre el primer mes. **Piloto** (3 locales): 250 € IVA incluido el primer mes con el pack completo; después, cuota normal con un 10 % de descuento el primer año (no se publica). Detalle en `specs/01-contexto.md` §4 y `05-pagos.md`.
+**Precios** (sin IVA salvo donde se indica, sin permanencia): carta 24 €/mes · reservas 44 €/mes · web 39 €/mes + alta de 299 € IVA incluido · pack de los tres 79 €/mes + alta de 299 € IVA incluido, que ya cubre el primer mes. **Piloto** (3 locales): 149 € IVA incluido el primer mes con el pack completo; después, cuota normal con un 10 % de descuento el primer año (no se publica). Detalle en `specs/01-contexto.md` §4 y `05-pagos.md`.
 
 ## 3. Dónde está cada cosa
 
@@ -83,7 +83,7 @@ Hecho cuando: un local de prueba se da de alta desde el superadmin, su dueña en
 ## 7. Decisiones pendientes que más condicionan
 
 Lista completa y por fases en `specs/00-necesidades.md` §8. Las de F0:
-- ¿El alta de la web suelta (499 €) incluye el primer mes, como la del pack?
+- ¿El alta de la web suelta (299 €) incluye el primer mes, como la del pack?
 - Retención de IRPF en las facturas (gestor).
 - ¿Prueba gratuita? ¿Precio anual?
 - IA incluida con presupuesto por local o como extra.

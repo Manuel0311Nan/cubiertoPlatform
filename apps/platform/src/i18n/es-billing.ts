@@ -1,5 +1,7 @@
 /** Textos de cobros (05-pagos.md): panel "Plan y factura" (D18), aviso del panel, superadmin y emails. */
 
+import type { SetupMode } from "@/modules/billing/domain/setup-price";
+
 const dateFormat = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Madrid" });
 const dateTime = (date: Date) => dateFormat.format(date);
 
@@ -45,6 +47,7 @@ export const billing = {
     refresh: "Actualizar",
     canceled: "Has salido sin pagar. Puedes volver a intentarlo cuando quieras.",
     resume: "Seguir con mi plan",
+    sitePaid: "Gracias. En cuanto se confirme el pago, la web se suma a tu plan y te avisamos por email. Con domiciliación puede tardar unos días.",
   },
   /** BILL-04, BILL-05 y BILL-06: añadir y quitar módulos, pack automático y bajas. */
   changes: {
@@ -61,6 +64,9 @@ export const billing = {
     keep: "Mantener",
     keepLabel: (module: string) => `Mantener ${module}`,
     siteByRequest: "La web la preparamos contigo. Escríbenos y te contamos el alta.",
+    siteProcessing: "Alta pagada. La sumamos a tu plan en cuanto se confirme el pago.",
+    sitePay: (amount: string) => `Pagar el alta de la web, ${amount}`,
+    sitePayHint: (fee: string, date: Date) => `IVA incluido, un solo pago. Después, tu cuota pasa a ${fee} al mes + IVA. El enlace vale hasta el ${dateTime(date)}.`,
     locked: "Para cambiar módulos, tu plan tiene que estar al día y sin baja pedida.",
     nextFee: (amount: string, date: Date) => `Desde el ${dateTime(date)} pagarás ${amount} al mes + IVA.`,
     confirmTitle: "Revisa el cambio",
@@ -154,13 +160,15 @@ export const billing = {
       stripeStatus: (status: string) => `Estado en Stripe: ${status}`,
       stripeLink: "Abrir el cliente en Stripe",
       noStripe: "Stripe no está configurado (STRIPE_SECRET_KEY): solo se pueden activar módulos sin pago.",
+      setupPending: (setup: string, full: string) => `Con descuento: alta de ${setup} en lugar de ${full}, con IVA.`,
+      setupDiscount: (setup: string, full: string, date: Date) => `Descuento en el alta: ${setup} en lugar de ${full}, con IVA (${dateTime(date)}).`,
       pendingLink: "Enlace de pago pendiente",
       linkValidUntil: (date: Date) => `Vale hasta el ${dateTime(date)} a las ${new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" }).format(date)}.`,
       linkExpired: "El enlace ha caducado.",
       renew: "Generar otro enlace",
       checkoutTitle: "Preparar el pago del alta",
       checkoutIntro: "Elige lo que contrata. El responsable paga cuota y alta en la página de Stripe y los módulos se activan al confirmarse el pago.",
-      pilotLabel: "Es un local del piloto: alta de 250 € y 10 % de descuento en la cuota el primer año",
+      pilotLabel: (setup: string) => `Es un local del piloto: alta de ${setup} y 10 % de descuento en la cuota el primer año`,
       pilotHint: "Solo con los tres módulos.",
       checkoutSubmit: "Generar el enlace de pago",
       checkoutCreated: "Enlace de pago listo. Envíaselo al responsable o dile que entre en su panel.",
@@ -168,18 +176,61 @@ export const billing = {
       errors: {
         MODULES_REQUIRED: "Elige al menos un módulo.",
         PILOT_NEEDS_PACK: "El piloto es con el pack completo: marca los tres módulos.",
-        ALREADY_SUBSCRIBED: "Este local ya tiene una suscripción viva. Los módulos los cambia su responsable en Ajustes → Plan y factura.",
+        ALREADY_SUBSCRIBED: "Este local ya tiene una suscripción viva. Los módulos los cambia su responsable en Ajustes → Plan y factura; la web se añade con \"Añadir la web\".",
         NO_PENDING_CHECKOUT: "No hay ningún pago pendiente.",
         STRIPE_ERROR: "Stripe no ha respondido bien. Revisa la configuración (pnpm stripe:seed) e inténtalo de nuevo.",
         TAX_ID_INVALID: "Ese NIF no es válido. Revisa letras y números.",
+        SETUP_INVALID: "Escribe el total del alta en euros, sin decimales.",
+        SETUP_NOT_LOWER: "Ese importe no rebaja el alta. Escribe uno menor o deja el precio normal.",
+        SETUP_BELOW_MONTH: "El alta del pack incluye el primer mes, así que no puede costar menos que una cuota (95,59 € con IVA). Para no cobrarla, elige Gratis.",
+        PILOT_NO_DISCOUNT: "El piloto ya lleva su propio precio de alta. Desmarca el piloto o deja el precio normal.",
+        SITE_FREE_CONFIRM: "Marca que el local está de acuerdo con su cuota nueva antes de añadir la web.",
+        NO_SUBSCRIPTION: "Este local no tiene un plan de pago. Prepara el pago del alta con la web marcada.",
+        ALREADY_ACTIVE: "Este local ya paga la web.",
+        SITE_LEAVING: "La web está de baja programada. Su responsable la mantiene en Ajustes → Plan y factura, sin pagar otra alta.",
+        PAYMENT_PENDING: "Este local tiene una cuota sin pagar. Cuando la pague, podrás añadir la web.",
+        PLAN_ENDING: "Este local ha pedido la baja de todo. Tiene que deshacerla antes de añadir la web.",
+        SITE_PAYMENT_PROCESSING: "El alta de la web ya está pagada y se está confirmando. No hace falta otro enlace.",
       } as Record<string, string>,
+      site: {
+        title: "Añadir la web",
+        intro: (setup: string) => `El responsable paga el alta de la web, ${setup} con IVA incluido, una sola vez. Al confirmarse el pago, la web se suma a su plan.`,
+        fee: (current: string, next: string) => `Su cuota pasa de ${current} a ${next} al mes + IVA.`,
+        feePack: (current: string, next: string) => `Con la web tiene los tres módulos: pasa al pack completo, de ${current} a ${next} al mes + IVA.`,
+        prorated: "El alta no incluye el primer mes: la parte que quede de este mes va en su próxima factura.",
+        hadSite: "Este local ya tuvo la web. Si entonces pagó el alta, usa \"Añadirla sin cobrar el alta\".",
+        email: "Enviar también el enlace por email al responsable",
+        submit: "Generar el enlace de pago",
+        link: (setup: string) => `Enlace de pago del alta de la web, ${setup}`,
+        freeTitle: "Añadirla sin cobrar el alta",
+        freeBody: "La web se suma ya a su plan, sin enlace de pago. La parte que quede de este mes va en su próxima factura y el responsable recibe un email.",
+        freeAgreed: (fee: string) => `El local está de acuerdo en pagar ${fee} al mes + IVA desde ahora.`,
+        freeSubmit: "Añadir la web ya",
+        addedFree: "Web añadida a su plan sin cobrar el alta.",
+        created: "Enlace de pago de la web listo.",
+        createdAndSent: "Enlace de pago de la web listo. El email al responsable sale ahora.",
+        processing: "El alta de la web está pagada por domiciliación. El banco tarda unos días en confirmarla y entonces la web se suma sola a su plan.",
+      },
+    },
+    /** BILL-11: alta rebajada o gratis para un local. */
+    setup: {
+      legend: "Precio del alta",
+      hint: "Solo cuenta si lleva la web: la carta y las reservas no tienen alta. La cuota mensual no cambia. Rebajada, la del pack sigue incluyendo el primer mes.",
+      modes: {
+        full: "Normal",
+        reduced: "Rebajada",
+        free: "Gratis. Empieza pagando la primera cuota, también con el pack.",
+      } as Record<SetupMode, string>,
+      eurosLabel: "Total del alta, con IVA",
+      eurosHint: "En euros, sin decimales. Por ejemplo, 199.",
     },
     createBilling: {
       legend: "Cómo se activan los módulos",
       stripe: "Con pago por Stripe",
-      stripeHint: "La invitación lleva el enlace de pago. Pack: 499 € de alta con el primer mes incluido; web suelta: 499 € de alta.",
+      stripeHint: (pack: string, site: string) =>
+        `La invitación lleva el enlace de pago. Pack: ${pack} de alta con el primer mes incluido; web suelta: ${site} de alta.`,
       pilot: "Piloto con pago por Stripe",
-      pilotHint: "Pack completo: 250 € de alta con el primer mes incluido y 10 % en la cuota el primer año.",
+      pilotHint: (setup: string) => `Pack completo: ${setup} de alta con el primer mes incluido y 10 % en la cuota el primer año.`,
       free: "Sin pago (cortesía)",
       freeHint: "Se activan ya, sin cobro, con el motivo que escribas.",
       stripeDisabled: "Stripe aún no está configurado: solo se puede dar de alta sin pago.",
@@ -199,6 +250,27 @@ export const billing = {
         `Hemos recibido el pago de ${tenant}. Tus módulos ya funcionan. En Ajustes → Plan y factura tienes tus facturas y puedes cambiar la forma de pago cuando quieras.`,
       cta: "Abrir el panel",
     },
+    siteSetupLink: {
+      subject: (tenant: string) => `El pago del alta de la web de ${tenant}`,
+      title: "Tu web, a un paso",
+      body: (tenant: string, setup: string) =>
+        `Para añadir la web a tu plan de ${tenant}, paga el alta en la página segura de Stripe, con tarjeta o domiciliación. Son ${setup} con IVA incluido, una sola vez. Este enlace vale 24 horas; si caduca, escríbenos y te mandamos otro.`,
+      cta: "Pagar el alta de la web",
+    },
+    siteAdded: {
+      subject: (tenant: string) => `La web de ${tenant} ya está en tu plan`,
+      title: "Hemos recibido el pago de tu web",
+      body: (tenant: string, fee: string) =>
+        `La web ya forma parte del plan de ${tenant} y te escribiremos para prepararla contigo. Tu cuota pasa a ${fee} al mes + IVA. La parte que queda de este mes va en tu próxima factura.`,
+      cta: "Ver mi plan",
+    },
+    siteAddedFree: {
+      subject: (tenant: string) => `La web de ${tenant} ya está en tu plan`,
+      title: "La web ya está en tu plan",
+      body: (tenant: string, fee: string) =>
+        `Hemos añadido la web al plan de ${tenant}, sin coste de alta, y te escribiremos para prepararla contigo. Tu cuota pasa a ${fee} al mes + IVA. La parte que queda de este mes va en tu próxima factura.`,
+      cta: "Ver mi plan",
+    },
     paymentFailed: {
       subject: (tenant: string) => `No hemos podido cobrar la cuota de ${tenant}`,
       title: "No hemos podido cobrar tu cuota",
@@ -207,12 +279,9 @@ export const billing = {
       cta: "Pagar la factura",
     },
     adminAlert: {
-      subject: (tenant: string, kind: string) => (kind === "SUSPENDED" ? `Cobros: ${tenant} suspendido por impago` : `Cobros: adeudo SEPA rechazado en ${tenant}`),
-      title: (kind: string) => (kind === "SUSPENDED" ? "Local suspendido por impago" : "Adeudo SEPA rechazado"),
-      body: (tenant: string, kind: string) =>
-        kind === "SUSPENDED"
-          ? `${tenant} lleva más de 14 días sin pagar. Sus módulos están suspendidos hasta que pague.`
-          : `El banco ha rechazado el adeudo del alta de ${tenant}. Sus módulos están en periodo de gracia.`,
+      subject: (tenant: string, kind: string) => `Cobros: ${adminAlertKind(kind).subject} · ${tenant}`,
+      title: (kind: string) => adminAlertKind(kind).title,
+      body: (tenant: string, kind: string) => adminAlertKind(kind).body(tenant),
       cta: "Ver la ficha del local",
       footer: "Aviso automático de Cubierto para el superadmin.",
     },
@@ -224,3 +293,55 @@ export const billing = {
     footer: "Cubierto · Sin permanencia: te das de baja cuando quieras desde el panel.",
   },
 };
+
+/** Textos del aviso al superadmin según el motivo (BillingAlertKind de `billing`). */
+const ADMIN_ALERT_KINDS = {
+  SUSPENDED: {
+    subject: "local suspendido por impago",
+    title: "Local suspendido por impago",
+    body: (tenant: string) => `${tenant} lleva más de 14 días sin pagar. Sus módulos están suspendidos hasta que pague.`,
+  },
+  SEPA_FAILED: {
+    subject: "adeudo SEPA rechazado",
+    title: "Adeudo SEPA rechazado",
+    body: (tenant: string) => `El banco ha rechazado el adeudo del alta de ${tenant}. Sus módulos están en periodo de gracia.`,
+  },
+  DISPUTE: {
+    subject: "pago disputado",
+    title: "Han disputado un pago",
+    body: (tenant: string) =>
+      `${tenant} (o su banco) ha disputado un cobro. Responde en Stripe antes del plazo que indica, con la factura y lo que hayas hablado con el local. Sus módulos siguen igual.`,
+  },
+  SITE_PAID: {
+    subject: "alta de la web pagada",
+    title: "Han pagado el alta de la web",
+    body: (tenant: string) => `${tenant} ha pagado el alta y la web ya está en su plan. Toca prepararla y, cuando esté publicada, marcarla en su ficha.`,
+  },
+  SITE_PAYMENT_FAILED: {
+    subject: "alta de la web sin cobrar",
+    title: "El banco ha rechazado el alta de la web",
+    body: (tenant: string) =>
+      `No se ha podido cobrar el alta de la web de ${tenant}. Su plan sigue igual, sin la web. Genera otro enlace en su ficha cuando lo hayas hablado con el local.`,
+  },
+  SITE_PAID_NOT_ADDED: {
+    subject: "web pagada sin plan",
+    title: "Han pagado la web, pero no se ha podido añadir",
+    body: (tenant: string) =>
+      `${tenant} ha pagado el alta de la web, pero ya no tiene un plan de pago al que sumarla. Habla con el local: devuelve el pago desde Stripe o prepara un alta nueva.`,
+  },
+  REFUND: {
+    subject: "devolución hecha",
+    title: "Se ha devuelto un pago",
+    body: (tenant: string) => `Se ha devuelto un cobro de ${tenant} desde Stripe. Si no la hiciste tú, revísala en Stripe. Sus módulos siguen igual.`,
+  },
+  FRAUD_WARNING: {
+    subject: "aviso de fraude",
+    title: "Aviso de posible fraude",
+    body: (tenant: string) =>
+      `El banco de la tarjeta avisa de un posible fraude en un cobro de ${tenant}. Revísalo en Stripe: devolverlo a tiempo evita una disputa. Sus módulos siguen igual.`,
+  },
+} as const;
+
+function adminAlertKind(kind: string) {
+  return ADMIN_ALERT_KINDS[kind as keyof typeof ADMIN_ALERT_KINDS] ?? ADMIN_ALERT_KINDS.SEPA_FAILED;
+}

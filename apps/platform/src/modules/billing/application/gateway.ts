@@ -30,6 +30,23 @@ export interface BillingGateway {
     },
     idempotencyKey: string,
   ): Promise<{ id: string; url: string; expiresAt: Date }>;
+  /**
+   * BILL-04: pago único del alta de la web (`site_setup`) de un local que ya tiene suscripción, con su
+   * factura. No toca la suscripción: la web se suma al confirmarse el pago.
+   */
+  createSiteSetupSession(
+    input: {
+      customerId: string;
+      tenantId: string;
+      checkoutId: string;
+      /** Importe sin IVA si el alta está rebajada (BILL-11); null = el del catálogo. */
+      setupUnitCents: number | null;
+      successUrl: string;
+      cancelUrl: string;
+      expiresAt: Date;
+    },
+    idempotencyKey: string,
+  ): Promise<{ id: string; url: string; expiresAt: Date }>;
   expireCheckoutSession(id: string): Promise<void>;
   createPortalSession(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
   getSubscription(id: string): Promise<SubscriptionSnapshot>;
@@ -47,6 +64,8 @@ export interface BillingGateway {
   ): Promise<SubscriptionSnapshot>;
   /** BILL-06: baja de todo al final del periodo (`true`) o deshacerla (`false`). */
   setCancelAtPeriodEnd(subscriptionId: string, cancel: boolean, idempotencyKey: string): Promise<SubscriptionSnapshot>;
+  /** Cliente de un cargo (disputas, devoluciones y avisos de fraude); null si no tiene. */
+  getChargeCustomerId(id: string): Promise<string | null>;
 }
 
 /** Fallo al hablar con Stripe (red, clave, parámetros). Quien llama da un mensaje claro y lo reporta. */

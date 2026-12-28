@@ -1,6 +1,7 @@
 import { getSystemDb, getTenantDb, type Prisma } from "@cubierto/db";
 import { reportException } from "@/observability/report";
 import { buildCheckoutPlan, checkoutRequestSchema, type CheckoutRequest } from "../domain/plan";
+import { fullSetupCents, type SetupPriceError } from "../domain/setup-price";
 import { isLiveSubscriptionStatus } from "../domain/state";
 import { billingAppUrl, PLAN_SETTINGS_PATH, type BillingDeps } from "./deps";
 
@@ -23,7 +24,10 @@ export interface BillingDetails {
 
 export type CheckoutResult =
   | { ok: true; checkoutId: string; url: string; expiresAt: Date }
-  | { ok: false; code: "MODULES_REQUIRED" | "PILOT_NEEDS_PACK" | "ALREADY_SUBSCRIBED" | "NO_PENDING_CHECKOUT" | "STRIPE_ERROR" };
+  | {
+      ok: false;
+      code: "MODULES_REQUIRED" | "PILOT_NEEDS_PACK" | SetupPriceError | "ALREADY_SUBSCRIBED" | "NO_PENDING_CHECKOUT" | "STRIPE_ERROR";
+    };
 
 async function ensureCustomer(
   tenantId: string,
@@ -63,13 +67,18 @@ async function ensureCustomer(
 }
 
 /** Caduca en Stripe las sesiones abiertas anteriores: nunca hay dos enlaces de pago válidos a la vez. */
-async function closeOpenCheckouts(tenantId: string, deps: BillingDeps): Promise<void> {
+export async function closeOpenCheckouts(tenantId: string, deps: BillingDeps): Promise<void> {
   const db = getTenantDb(tenantId);
   const open = await db.billingCheckout.findMany({ where: { status: "OPEN" }, select: { id: true, stripeSessionId: true } });
   for (const checkout of open) {
     if (checkout.stripeSessionId) await deps.gateway.expireCheckoutSession(checkout.stripeSessionId);
     await db.billingCheckout.update({ where: { id: checkout.id }, data: { status: "EXPIRED" } });
   }
+}
+
+/** El descuento del alta tal como se guarda en el enlace y en la auditoría (BILL-11). */
+export function discountRequest(discount: { totalCents: number; fullCents: number } | null): { setupCents?: number; setupFullCents?: number } {
+  return discount ? { setupCents: discount.totalCents, setupFullCents: discount.fullCents } : {};
 }
 
 export async function startCheckout(
@@ -86,7 +95,7 @@ export async function startCheckout(
   if (subscription && isLiveSubscriptionStatus(subscription.stripeStatus)) return { ok: false, code: "ALREADY_SUBSCRIBED" };
 
   const now = deps.now();
-  const request = { modules: plan.modules, pilot: input.request.pilot } satisfies CheckoutRequest;
+  const request = { modules: plan.modules, pilot: input.request.pilot, ...discountRequest(plan.setupDiscount) } satisfies CheckoutRequest;
 
   try {
     await closeOpenCheckouts(tenantId, deps);
@@ -117,7 +126,7 @@ export async function startCheckout(
           tenantId,
           actorUserId: input.actorUserId,
           action: "billing.checkout_created",
-          data: { checkoutId: checkout.id, modules: plan.modules, setup: plan.setupKey, coupon: plan.couponId },
+          data: { checkoutId: checkout.id, modules: plan.modules, setup: plan.setupKey, coupon: plan.couponId, ...discountRequest(plan.setupDiscount) },
         },
       });
     });
@@ -140,7 +149,7 @@ export interface PendingCheckout {
 /** El enlace de pago pendiente del local (el último abierto), aunque haya caducado. */
 export async function findPendingCheckout(tenantId: string, now: Date): Promise<PendingCheckout | null> {
   const checkout = await getTenantDb(tenantId).billingCheckout.findFirst({
-    where: { status: "OPEN" },
+    where: { status: "OPEN", kind: "SIGNUP" },
     orderBy: { createdAt: "desc" },
     select: { id: true, url: true, expiresAt: true, request: true },
   });
@@ -167,6 +176,36 @@ export async function payPendingCheckout(tenantId: string, actorUserId: string |
     return { ok: true, checkoutId: pending.id, url: pending.url, expiresAt: pending.expiresAt };
   }
   return startCheckout({ tenantId, request: pending.request, actorUserId }, deps);
+}
+
+/** ¿Hay un alta de la web pagada por domiciliación que el banco aún no ha confirmado? (BILL-04) */
+export async function hasSiteSetupProcessing(tenantId: string): Promise<boolean> {
+  return (await getTenantDb(tenantId).billingCheckout.count({ where: { kind: "SITE_SETUP", status: "PROCESSING" } })) > 0;
+}
+
+export interface SiteSetupLink {
+  url: string;
+  expiresAt: Date;
+  /** Lo que se paga con este enlace, con IVA. */
+  setupCents: number;
+}
+
+/** Total con IVA de un enlace del alta de la web, con su descuento si lo lleva. */
+export function siteSetupCents(request: unknown): number {
+  const parsed = checkoutRequestSchema.safeParse(request);
+  return (parsed.success ? parsed.data.setupCents : undefined) ?? fullSetupCents("site_setup");
+}
+
+/** Enlace vigente del alta de la web, para la ficha del superadmin y para el panel del local. */
+export async function findSiteSetupLink(tenantId: string, now: Date): Promise<SiteSetupLink | null> {
+  const checkout = await getTenantDb(tenantId).billingCheckout.findFirst({
+    where: { kind: "SITE_SETUP", status: "OPEN", url: { not: null }, expiresAt: { gt: now } },
+    orderBy: { createdAt: "desc" },
+    select: { url: true, expiresAt: true, request: true },
+  });
+  return checkout?.url && checkout.expiresAt
+    ? { url: checkout.url, expiresAt: checkout.expiresAt, setupCents: siteSetupCents(checkout.request) }
+    : null;
 }
 
 /** BILL-07: sesión de un solo uso del portal de cliente de Stripe. null si el local aún no es cliente. */

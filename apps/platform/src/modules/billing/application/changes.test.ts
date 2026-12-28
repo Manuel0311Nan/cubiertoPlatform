@@ -46,7 +46,7 @@ function subscription(keys: string[], overrides: Partial<SubscriptionSnapshot> =
 function event(type: string, ids: Partial<BillingEvent>): BillingEvent {
   const id = `evt_chg_${uniqueSuffix()}`;
   eventIds.push(id);
-  return { id, type, customerId: null, subscriptionId: null, invoiceId: null, checkoutSessionId: null, ...ids };
+  return { id, type, customerId: null, subscriptionId: null, invoiceId: null, checkoutSessionId: null, chargeId: null, ...ids };
 }
 
 /** Local con pago ya hecho por Checkout y la suscripción de Stripe con esos items. */

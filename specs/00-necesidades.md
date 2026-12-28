@@ -52,7 +52,7 @@ Antes de contratar, comprobar el precio vigente de cada plan.
 | Vercel | Web comercial hasta la mudanza al VPS; la plataforma, según `anexos/plan-vps-hostinger.md` §7 | Pro | Ya | Decidido pasar a Pro el 19/11/2026 (Hobby no admite uso comercial). El proyecto de la plataforma sigue en Hobby hasta tenerla completa (22/11/2026). Ningún envío depende de un cron frecuente, ver `modulos/00-plataforma.md` PLT-08 |
 | Neon | Base de datos PostgreSQL en Fráncfort, ramas por PR | Launch; Scale al tener clientes (SLA) | F0 | Hoy en plan gratuito. Subir a Launch antes del piloto |
 | Resend | Emails: entrada al panel, invitaciones, reservas | El que cubra el volumen | F0 | Pendiente. Verificar `cubierto.site` (SPF, DKIM) |
-| Stripe | Cuotas por módulo y pack, altas (web y pack, 499 € IVA incluido cada una), facturas | Sin cuota; comisión por cobro y por Billing | F0 (modo prueba) | Pendiente. Catálogo con `pnpm stripe:seed` (BILL-01) |
+| Stripe | Cuotas por módulo y pack, altas (web y pack, 299 € IVA incluido cada una), facturas | Sin cuota; comisión por cobro y por Billing | F0 (modo prueba) | Pendiente. Catálogo con `pnpm stripe:seed` (BILL-01) |
 | Programa de facturación Veri\*factu | Registrar las facturas (BILL-13) | — | Antes del 6/10/2028 (RDL 43/2026, pendiente de convalidar; antes 1/7/2027) | Por decidir con el gestor |
 | Sentry | Errores con `tenantId` | Gratuito al empezar | F0 | Integrado (27/11/2026); falta crear la cuenta y poner el DSN en Vercel |
 | Anthropic (API) | IA: traducción de la carta y tareas futuras | Pago por uso, con presupuesto | F2 (en F0, simulador) | Pendiente |
@@ -93,8 +93,8 @@ Lista de partida; se completa en cada PR que añada una.
 - **Textos legales de la plataforma:** condiciones del servicio, contrato de encargo de tratamiento (los datos de los comensales son del restaurante) y privacidad. Necesitan revisión de un abogado antes del piloto.
 - **Contacto real:** teléfono y WhatsApp 614 89 84 47 (19/11/2026). Falta el email definitivo (hoy `hola@cubierto.site`).
 - **Datos fiscales para las facturas de Stripe:** titular, NIF y domicilio en la cuenta de Stripe; epígrafe de actividad y si hay retención de IRPF (consultar al gestor, `05-pagos.md` §8).
-- **Precios:** carta 24 €, reservas 44 €, web 39 €, pack 79 € (sin IVA, sin permanencia); alta de la web 499 € IVA incluido y alta del pack completo 499 € IVA incluido con el primer mes incluido (19/11/2026).
-- **Piloto:** 250 € IVA incluido el primer mes con el pack completo (alta y primera cuota); después, la cuota normal del pack. Descuento del 10 % en la cuota durante el primer año, sin publicar en la web (`05-pagos.md` BILL-11).
+- **Precios:** carta 24 €, reservas 44 €, web 39 €, pack 79 € (sin IVA, sin permanencia); alta de la web 299 € IVA incluido y alta del pack completo 299 € IVA incluido con el primer mes incluido (28/12/2026).
+- **Piloto:** 149 € IVA incluido el primer mes con el pack completo (alta y primera cuota); después, la cuota normal del pack. Descuento del 10 % en la cuota durante el primer año, sin publicar en la web (`05-pagos.md` BILL-11).
 - **Primeros locales del piloto** y quién dibuja el plano de cada uno en el alta.
 
 ## 7. Decisiones tomadas
@@ -139,13 +139,14 @@ Lista de partida; se completa en cada PR que añada una.
 | 28/11/2026 | Un plato puede tener hasta 4 precios con etiqueta (copa / botella, ración / media) | `modulos/02-carta-qr.md` §5 |
 | 28/11/2026 | Se descarta ocultar los precios de la carta (MENU-09): la normativa los exige visibles | `modulos/02-carta-qr.md` MENU-09 |
 | 7/12/2026 | Sin pago anual por ahora | `modulos/05-pagos.md` §2 y §10 |
+| 28/12/2026 | Alta de la web suelta y del pack completo: 299 € IVA incluido (antes 499 €). Piloto: 149 € (antes 250 €), pendiente de elegir entre 149 € y 199 € | `01-contexto.md` §4, `modulos/05-pagos.md` §3 |
 
 ## 8. Decisiones pendientes
 
 Las que condicionan el arranque o algo que luego cuesta cambiar. El resto está al final de cada spec.
 
 **Antes o durante F0**
-- [ ] ¿El alta de la web suelta (499 €) incluye el primer mes, como la del pack? (`modulos/05-pagos.md`)
+- [ ] ¿El alta de la web suelta (299 €) incluye el primer mes, como la del pack? (`modulos/05-pagos.md`)
 - [ ] Retención de IRPF en las facturas, según el epígrafe. Gestor. (`modulos/05-pagos.md`)
 - [ ] ¿Periodo de prueba gratuito? ¿Cuánto y para qué módulos? (PLT)
 - [x] ¿Precio anual con descuento desde el MVP? No, por ahora (7/12/2026)

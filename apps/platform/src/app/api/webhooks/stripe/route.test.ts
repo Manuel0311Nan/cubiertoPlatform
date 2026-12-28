@@ -36,7 +36,7 @@ describe("BILL-08 · ruta del webhook de Stripe", () => {
 
   test("BILL-08: un evento firmado que no nos interesa → 200 sin efectos", async () => {
     const { POST } = await import("./route");
-    const payload = JSON.stringify({ id: "evt_ok", object: "event", type: "charge.refunded", data: { object: { id: "ch_1" } } });
+    const payload = JSON.stringify({ id: "evt_ok", object: "event", type: "payment_intent.created", data: { object: { id: "pi_1" } } });
     const response = await POST(signedRequest(payload));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ received: true, status: "ignored" });

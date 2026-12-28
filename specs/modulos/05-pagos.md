@@ -24,14 +24,14 @@ Fuente de verdad comercial: `../01-contexto.md` §4. La web comercial (`zoenlab-
 | Reservas | Mensual | 44,00 € | 53,24 € | `reservations_monthly` |
 | Web + mantenimiento | Mensual | 39,00 € | 47,19 € | `site_monthly` |
 | Pack completo (activa los tres) | Mensual | 79,00 € | 95,59 € | `pack_monthly` |
-| Alta de la web suelta | Pago único | 412,40 € | **499,00 €** | `site_setup` |
-| **Alta del pack completo** (incluye el primer mes) | Pago único | 412,40 € | **499,00 €** | `pack_setup` |
-| **Alta del piloto** (pack completo, incluye el primer mes) | Pago único | 206,61 € | **250,00 €** | `pilot_setup` |
+| Alta de la web suelta | Pago único | 247,11 € | **299,00 €** | `site_setup` |
+| **Alta del pack completo** (incluye el primer mes) | Pago único | 247,11 € | **299,00 €** | `pack_setup` |
+| **Alta del piloto** (pack completo, incluye el primer mes) | Pago único | 123,14 € | **149,00 €** | `pilot_setup` |
 
-- **El alta del pack incluye la primera cuota** (decidido el 19/11/2026). Por eso la suscripción del pack empieza con 30 días sin cuota (`trial_period_days: 30`) y la primera cuota de 95,59 € se cobra el segundo mes. El alta del piloto funciona igual con 250 € IVA incluido: 206,61 € + 43,39 € de IVA = 250,00 €.
-- **El alta del pack se anuncia como "499 € IVA incluido".** En Stripe se crea como 412,40 € sin IVA (41240 céntimos) para que todas las líneas de la factura lleven el mismo tipo de IVA exclusivo: 412,40 € + 86,60 € de IVA = 499,00 €. Un test comprueba ese total.
+- **El alta del pack incluye la primera cuota** (decidido el 19/11/2026). Por eso la suscripción del pack empieza con 30 días sin cuota (`trial_period_days: 30`) y la primera cuota de 95,59 € se cobra el segundo mes. El alta del piloto funciona igual con 149 € IVA incluido: 123,14 € + 25,86 € de IVA = 149,00 €.
+- **El alta del pack se anuncia como "299 € IVA incluido".** En Stripe se crea como 247,11 € sin IVA (24711 céntimos) para que todas las líneas de la factura lleven el mismo tipo de IVA exclusivo: 247,11 € + 51,89 € de IVA = 299,00 €. Un test comprueba ese total.
 - **El código no guarda IDs de precio.** Busca los precios por `lookup_key` y los cachea. Así los mismos nombres sirven en modo prueba y en modo real.
-- **Alta de la web suelta: 499 € IVA incluido, importe fijo** (19/11/2026). No hay presupuestos a medida ni importes propios: el superadmin elige el precio `site_setup` y nada más. A diferencia del pack, no incluye la primera cuota de la web.
+- **Alta de la web suelta: 299 € IVA incluido** (28/12/2026; antes, 499 €). El precio normal es el mismo para todos; para un local concreto, el superadmin puede rebajarla o quitarla (BILL-11). A diferencia del pack, no incluye la primera cuota de la web.
 - Cambiar un precio = precio nuevo en Stripe con la misma `lookup_key` (`transfer_lookup_key`), nunca editar uno existente. Las suscripciones vivas mantienen su precio hasta que se migren a propósito.
 
 ## 4. Decisiones de diseño
@@ -41,9 +41,10 @@ Fuente de verdad comercial: `../01-contexto.md` §4. La web comercial (`zoenlab-
 | Dónde se paga | **Stripe Checkout** (página de Stripe) para el alta y para añadir módulos; **portal de cliente** para tarjeta, facturas y baja | La plataforma nunca ve datos de pago (PCI SAQ A). Menos código y menos riesgo |
 | Una suscripción por local | Cada tenant tiene como mucho una suscripción viva, con un *item* por módulo o un único *item* de pack | Una sola factura al mes; altas y bajas son cambios de *items* |
 | Primer pago | Checkout en modo `subscription` con los precios mensuales y el precio de alta como línea de pago único. Stripe lo cobra solo en la primera factura | Un pago, una factura, sin pasos a mano |
-| Métodos de pago | Tarjeta y adeudo SEPA (domiciliación) | La domiciliación es lo habitual para recibos recurrentes de empresa en España |
+| Métodos de pago | Tarjeta y adeudo SEPA (domiciliación). Se activan en el dashboard de Stripe y el Checkout filtra solo esos dos | La domiciliación es lo habitual para recibos recurrentes de empresa en España |
 | IVA | Tipos de impuesto manuales de Stripe: `IVA 21 %` exclusivo, `jurisdiction: ES`. Sin Stripe Tax en el MVP | Todos los clientes son empresas o autónomos de la península. Revisar si se vende fuera |
 | Facturas | Las genera Stripe Billing en cada cobro, con numeración correlativa de la cuenta, datos fiscales de Manuel y NIF del cliente | Ver §8: hace falta un sistema Veri\*factu antes del 1/7/2027 |
+| Managed Payments | Desactivado en cada Checkout (`managed_payments.enabled: false`), esté como esté el ajuste de la cuenta de Stripe | Con Managed Payments el vendedor ante el cliente es Stripe, que calcula el IVA y emite la factura. Aquí factura Manuel. Además, no admite recoger el NIF ni fijar tarjeta y SEPA |
 | Bajas | Siempre al final del periodo pagado. Sin permanencia y sin devolución del mes en curso | Es lo que promete la web comercial |
 | Altas a mitad de mes | Se prorratean y se cobran en la siguiente factura | El cliente no recibe dos cargos el mismo mes |
 | Activación | Solo por webhook. Volver de Checkout no activa nada | `success_url` se puede abrir sin haber pagado |
@@ -104,8 +105,9 @@ model BillingInvoice {                             // espejo para la lista del p
 model BillingCheckout {                            // enlace de pago del alta (BILL-03), 5/12/2026
   id              String   @id @default(cuid())
   tenantId        String
+  kind            BillingCheckoutKind              // SIGNUP (alta, BILL-03) | SITE_SETUP (añadir la web, BILL-04)
   request         Json                             // { modules, pilot }: para regenerarlo igual si caduca
-  status          BillingCheckoutStatus            // OPEN | COMPLETED | EXPIRED
+  status          BillingCheckoutStatus            // OPEN | PROCESSING (SITE_SETUP con SEPA sin confirmar) | COMPLETED | EXPIRED
   stripeSessionId String?  @unique
   url             String?
   expiresAt       DateTime?
@@ -146,13 +148,13 @@ Como Manuel quiero crear los productos y precios con un comando para tener el mi
 
 ### BILL-03 · Primer pago en el alta (superadmin → OWNER)
 Como Manuel quiero que, al dar de alta un local, su dueño pague cuota y alta en un solo paso.
-- En PLT-01, el superadmin elige módulos (o pack) y el alta: `pack_setup`, `pilot_setup` (locales del piloto), `site_setup` (499 € IVA incluido), o ninguna (solo carta o reservas no tienen alta).
+- En PLT-01, el superadmin elige módulos (o pack) y el alta: `pack_setup`, `pilot_setup` (locales del piloto), `site_setup` (299 € IVA incluido), o ninguna (solo carta o reservas no tienen alta).
 - Se genera una sesión de Checkout en modo `subscription` con los precios mensuales + el precio de alta como línea de pago único, IVA 21 %, tarjeta y SEPA, en español (`locale: es`).
 - El enlace de pago va en el email de invitación y se ve en el panel ("Completa el pago para activar tu plan") hasta que se paga. Caduca a las 24 h; el superadmin o el OWNER generan otro con lo mismo que se eligió (`BillingCheckout`). Generar uno nuevo caduca en Stripe el anterior: nunca hay dos vigentes.
 - Con pago, el alta (PLT-01) no crea módulos: los crea el webhook. Sigue existiendo el alta sin pago (cortesía, con motivo).
 - Con `pack_setup` o `pilot_setup`, la sesión lleva `subscription_data.trial_period_days: 30`: el alta cubre el primer mes. En la factura, el concepto del alta dice "Alta del pack completo (incluye el primer mes)".
-- Ejemplo pack: primera factura = 412,40 € + 86,60 € de IVA = **499,00 €**. Desde el segundo mes, 95,59 € al mes.
-- Ejemplo piloto: primera factura = 206,61 € + 43,39 € de IVA = **250,00 €**. Del segundo al duodécimo mes, 86,03 € con el 10 % del piloto (71,10 € + 14,93 € de IVA); desde el mes 13, 95,59 € (BILL-11).
+- Ejemplo pack: primera factura = 247,11 € + 51,89 € de IVA = **299,00 €**. Desde el segundo mes, 95,59 € al mes.
+- Ejemplo piloto: primera factura = 123,14 € + 25,86 € de IVA = **149,00 €**. Del segundo al duodécimo mes, 86,03 € con el 10 % del piloto (71,10 € + 14,93 € de IVA); desde el mes 13, 95,59 € (BILL-11).
 - Los módulos se activan al llegar `checkout.session.completed`. La pantalla de vuelta muestra "Activando…" y se actualiza sola.
 
 ### BILL-04 · Añadir un módulo desde el panel
@@ -161,10 +163,16 @@ Como Manuel quiero que, al dar de alta un local, su dueño pague cuota y alta en
 - Solo `OWNER`. `STAFF` no ve precios.
 - **Construido (7/12/2026)**, con estas decisiones a confirmar:
   - La confirmación es un paso en la misma página (`?cambio=anadir&m=…`), sin JavaScript: dice la cuota nueva y que este mes se paga solo la parte que queda, en la próxima factura.
-  - **La web no se añade sola desde el panel**: lleva alta (499 €) y la hace Manuel a mano en su repositorio (01-webs), así que el panel dice "La web la preparamos contigo. Escríbenos" y el alta sigue siendo del superadmin.
+  - **La web no se añade sola desde el panel**: lleva alta (299 €) y la hace Manuel a mano en su repositorio (01-webs), así que el panel dice "La web la preparamos contigo. Escríbenos" y el alta sigue siendo del superadmin.
+  - **"Añadir la web" (28/12/2026):** para un local que ya paga carta o reservas, el superadmin genera en su ficha un enlace de pago único con `site_setup` (299 € IVA incluido), vinculado al local. Vale 24 h, se puede enviar por email al responsable y mientras vale sale también en su panel. Es un Checkout en modo `payment`, con factura (`invoice_creation`), sin Managed Payments (`BillingCheckout.kind = SITE_SETUP`).
+    - Al confirmarse el pago, el webhook suma la web a la suscripción viva; si ya tiene carta y reservas, pasa a `pack_monthly`. Un email al responsable y un aviso al superadmin.
+    - **El alta no incluye el primer mes de la web**, ni siquiera si con ella llega al pack: la parte que queda del periodo se prorratea en la próxima factura, como al añadir cualquier módulo (confirmado el 28/12/2026).
+    - Con domiciliación, la web no se suma hasta que el banco confirma (`PROCESSING`); si lo rechaza, el plan sigue igual y se avisa al superadmin. A diferencia del alta (§5), aquí el pago no está ligado a la suscripción y un rechazo no la pondría en impago.
+    - No se puede generar con la cuota sin pagar, con la baja de todo pedida, con la web de baja programada (se deshace en el panel, sin otra alta) ni con un alta de la web ya pagada y pendiente. Generar otro enlace anula el anterior.
+    - Si el local se queda sin suscripción antes de pagar el enlace, el pago no activa nada y se avisa al superadmin para devolverlo o preparar un alta nueva.
   - Con la cuota sin pagar (`past_due`, `unpaid`…) o con la baja de todo pedida no se puede añadir: primero se paga o se deshace la baja.
   - Añadir un módulo que tiene una baja programada es deshacer esa baja (BILL-06).
-  - Llegar al pack añadiendo módulos **no cobra el alta del pack** (`pack_setup`): solo cambia la cuota a 79 €.
+  - Llegar al pack añadiendo módulos **no cobra el alta del pack** (`pack_setup`): solo cambia la cuota a 79 €. Si lo que falta es la web, sí se paga su alta (`site_setup`).
 
 ### BILL-05 · Pack automático
 - Tres módulos activos = un único *item* `pack_monthly`. Nunca se cobran los tres sueltos a la vez.
@@ -190,7 +198,7 @@ Como Manuel quiero que, al dar de alta un local, su dueño pague cuota y alta en
 ### BILL-08 · Webhooks
 Sustituye el detalle de PLT-07.
 - Route handler `POST /api/webhooks/stripe` (runtime Node), lee el cuerpo en crudo y verifica la firma con `STRIPE_WEBHOOK_SECRET`. Firma inválida → 400 y Sentry.
-- Eventos: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.created|updated|deleted`, `invoice.finalized`, `invoice.paid`, `invoice.payment_failed`, `customer.updated`.
+- Eventos: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.created|updated|deleted`, `invoice.finalized`, `invoice.paid`, `invoice.payment_failed`, `customer.updated`, y los de riesgo `charge.dispute.created`, `charge.refunded` y `radar.early_fraud_warning.created`, que solo avisan al superadmin por email (el local sale del cliente del cargo) y no cambian los módulos.
 - Idempotencia: el `event.id` se guarda en `ProcessedWebhook` en la misma transacción que los cambios; un evento repetido responde 200 sin efectos.
 - No se fía del orden de llegada: ante cualquier evento de suscripción, se lee la suscripción actual de Stripe (fuera de la transacción) y se aplica su estado completo.
 - Los emails que provoca un evento se escriben en el outbox (PLT-08), nunca se envían desde el webhook.
@@ -209,8 +217,15 @@ Sustituye el detalle de PLT-07.
 
 ### BILL-11 · Piloto, cupones y cortesías
 - El superadmin aplica a un tenant un cupón del catálogo (`pilot_*`) al generar el Checkout o sobre una suscripción viva. Queda en `AuditLog`.
-- Oferta del piloto (decidida el 19/11/2026): pack completo con alta `pilot_setup` de 250 € IVA incluido, que cubre el primer mes (BILL-03). Desde el segundo mes, la cuota normal del pack.
+- Oferta del piloto (19/11/2026; importe cambiado el 28/12/2026, antes 250 €): pack completo con alta `pilot_setup` de 149 € IVA incluido, que cubre el primer mes (BILL-03). Desde el segundo mes, la cuota normal del pack.
 - Descuento del piloto (decidido el 19/11/2026): **10 % en la cuota durante el primer año** desde el alta. Cupón `pilot_10`: `percent_off: 10`, `duration: repeating`, `duration_in_months: 12`, `applies_to` solo el producto de la cuota del pack (nunca el alta). Se aplica en la sesión de Checkout del alta con `pilot_setup`. No se publica en la web: se ofrece en persona.
+- **Alta rebajada o gratis para un local (28/12/2026).** Al crear el local, en "Preparar el pago del alta" y en "Añadir la web", el superadmin elige el alta normal, rebajada (total en euros con IVA) o gratis. La cuota mensual no cambia.
+  - Rebajada: el Checkout usa el mismo producto con otro importe (`price_data`), así que la factura dice lo mismo. La del pack sigue incluyendo el primer mes, y por eso no puede bajar de una cuota (95,59 € con IVA).
+  - Gratis: no hay alta ni mes incluido, tampoco en el pack; la primera cuota se cobra al contratar.
+  - "Añadir la web" gratis no pasa por Checkout: suma la web en el momento, prorrateada, tras confirmar el superadmin que el local está de acuerdo. Sirve también para quien ya pagó el alta y vuelve.
+  - No se junta con el piloto, que tiene su propia alta. Sin web no hay alta y el descuento se ignora.
+  - Con el IVA redondeado al céntimo, algunos totales no existen (100,00 €): se cobra un céntimo menos, nunca más.
+  - Se guarda en `BillingCheckout.request` (`setupCents`, `setupFullCents`) y en `AuditLog` con quién lo hizo, se conserva al regenerar el enlace y se ve en la ficha.
 - Cortesía sin cobro: override del superadmin con motivo (PLT-09), sin suscripción en Stripe.
 
 ### BILL-12 · Cobros en el superadmin
@@ -249,7 +264,7 @@ Sustituye el detalle de PLT-07.
 
 Tests que nombran su ID:
 - BILL-01: el seed dos veces deja el mismo catálogo.
-- BILL-03: la primera factura del pack suma 499,00 € y la del piloto 250,00 €; la segunda, 95,59 € en el pack y 86,03 € en el piloto; la del mes 13 del piloto, 95,59 €. La de la web suelta: 499,00 € + 47,19 € = 546,19 €.
+- BILL-03: la primera factura del pack suma 299,00 € y la del piloto 149,00 €; la segunda, 95,59 € en el pack y 86,03 € en el piloto; la del mes 13 del piloto, 95,59 €. La de la web suelta: 299,00 € + 47,19 € = 346,19 €.
 - BILL-05: añadir el tercer módulo deja un único *item* `pack_monthly`; quitar uno programa dos *items* sueltos.
 - BILL-08: firma inválida → 400; mismo `event.id` dos veces → un solo cambio; eventos desordenados → estado final correcto.
 - BILL-09: 15 días en `PAST_DUE` → `SUSPENDED`; un pago lo devuelve a `ACTIVE`.
@@ -268,6 +283,10 @@ Tests que nombran su ID:
 - [ ] **Veri\*factu:** app de Stripe o programa del gestor (BILL-13). Con el aplazamiento al 6/10/2028 (RDL 43/2026, pendiente de convalidar) ya no corre para marzo de 2027: decidir con el gestor.
 - [x] **Precio anual** (7/12/2026): de momento no se ofrece. Se retomará con datos del piloto.
 - [ ] **Web desde el panel** (BILL-04, 7/12/2026): ¿de acuerdo en que la web no se añade sola desde el panel, sino que se pide (lleva alta y la hace Manuel)?
+- [x] **Primer mes al añadir la web** (28/12/2026): si la web llega después, se paga el alta y las cuotas van aparte; el primer mes solo va incluido al contratar el pack de entrada.
+- [x] **Precio del alta** (28/12/2026): 299 € IVA incluido, web suelta y pack (antes 499 €).
+- [ ] **Alta del piloto** (28/12/2026): 149 € IVA incluido (antes 250 €). Manuel dudaba entre 149 € y 199 €.
+- [ ] **Alta gratis del pack** (28/12/2026): no incluye el primer mes. ¿De acuerdo?
 - [ ] **Pack sin alta al añadir** (BILL-04, 7/12/2026): llegar al pack añadiendo módulos no cobra `pack_setup`. ¿De acuerdo?
 - [ ] **Bajas 48 h antes en Stripe** (BILL-06, 7/12/2026): el módulo se quita de la suscripción hasta 48 h antes del fin del periodo para que no entre en la renovación; en la plataforma sigue funcionando hasta la fecha.
 - [ ] **Cortesía que pasa a pago** (5/12/2026): al pagarse un módulo que estaba activo sin pago se quita la cortesía. ¿De acuerdo?

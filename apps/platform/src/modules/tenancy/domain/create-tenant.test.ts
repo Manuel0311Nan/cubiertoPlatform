@@ -19,6 +19,8 @@ describe("PLT-01 · datos del alta de un local", () => {
       modules: ["MENU", "RESERVATIONS"],
       reason: "Piloto",
       billing: "free",
+      setup: "full",
+      setupEuros: null,
       billingName: null,
       billingTaxId: null,
     });

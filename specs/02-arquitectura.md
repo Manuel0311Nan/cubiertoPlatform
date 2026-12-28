@@ -19,7 +19,7 @@ Cómo se reparte Cubierto entre proyectos, dominios y servicios, y de dónde sal
 
 **Por qué así (21/11/2026):**
 
-- **Webs a medida y aparte:** cada local tiene un diseño propio, que es lo que justifica el alta de 499 €, y Astro estático da la máxima velocidad (100 en Lighthouse) con casi nada de JavaScript. Los cambios los hace Manuel, así que no hace falta un editor en el panel. Un fallo en una web, o en la plataforma, no tumba las demás.
+- **Webs a medida y aparte:** cada local tiene un diseño propio, que es lo que justifica el alta de 299 €, y Astro estático da la máxima velocidad (100 en Lighthouse) con casi nada de JavaScript. Los cambios los hace Manuel, así que no hace falta un editor en el panel. Un fallo en una web, o en la plataforma, no tumba las demás.
 - **Paneles juntos:** lo que usa el local a diario (reservas, sala, carta, mensajes, ajustes) vive en una sola plataforma: una mejora llega a todos con un despliegue y los datos están en una sola base.
 - **La web comercial aparte:** un despliegue fallido de la plataforma (con migraciones de base de datos) no tumba la web que vende, y al revés.
 

@@ -111,7 +111,11 @@ export function planAddModule(state: PlanState, module: ModuleKeyValue, now: Dat
   if (currentModules(state, now).includes(module)) return { ok: false, code: "ALREADY_ACTIVE" };
   if (state.courtesy.includes(module)) return { ok: false, code: "COURTESY" };
   if (module === "SITE") return { ok: false, code: "SITE_BY_REQUEST" };
+  return withModule(state, module, now);
+}
 
+/** Cómo queda la suscripción con un módulo más: el item suelto o, si ya son los tres, el pack (BILL-05). */
+function withModule(state: PlanState, module: ModuleKeyValue, now: Date): Extract<AddPlan, { kind: "ADD" }> {
   const stripeModules = MODULE_KEYS.filter((key) => key === module || state.stripeModules.includes(key));
   const next = MODULE_KEYS.filter((key) => key === module || nextPeriodModules(state, now).includes(key));
   const stripeKeys = monthlyKeysFor(stripeModules);
@@ -123,6 +127,23 @@ export function planAddModule(state: PlanState, module: ModuleKeyValue, now: Dat
     monthlyCents: monthlyCentsFor(next),
     becomesPack: stripeKeys.includes("pack_monthly") && state.stripeModules.length < MODULE_KEYS.length,
   };
+}
+
+export type SiteSetupError = "ALREADY_ACTIVE" | "SITE_LEAVING" | "PAYMENT_PENDING" | "PLAN_ENDING";
+
+/**
+ * BILL-04 · Alta de la web para un local que ya paga otros módulos. La pide el superadmin y se paga
+ * aparte (`site_setup`); con el pago confirmado, la web entra en la suscripción como cualquier otro
+ * módulo. Una web en cortesía sí se puede pasar a pago, igual que en el alta (05-pagos §5).
+ */
+export function planAddSite(state: PlanState, now: Date): Extract<AddPlan, { kind: "ADD" }> | { ok: false; code: SiteSetupError } {
+  if (state.pending.some((removal) => removal.module === "SITE" && removal.effectiveAt.getTime() > now.getTime())) {
+    return { ok: false, code: "SITE_LEAVING" };
+  }
+  if (state.stripeModules.includes("SITE")) return { ok: false, code: "ALREADY_ACTIVE" };
+  if (!CHANGEABLE_STATUSES.has(state.status)) return { ok: false, code: "PAYMENT_PENDING" };
+  if (state.cancelAtPeriodEnd) return { ok: false, code: "PLAN_ENDING" };
+  return withModule(state, "SITE", now);
 }
 
 export type RemovePlan =

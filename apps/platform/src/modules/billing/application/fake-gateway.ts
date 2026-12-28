@@ -14,6 +14,7 @@ export class FakeBillingGateway implements BillingGateway {
   invoices = new Map<string, InvoiceSnapshot>();
   sessions = new Map<string, CheckoutSessionSnapshot & { url: string; expiresAt: Date; input: unknown }>();
   expired: string[] = [];
+  charges = new Map<string, string | null>();
   idempotencyKeys: string[] = [];
   failNextCheckout = false;
   failNextUpdate = false;
@@ -36,6 +37,14 @@ export class FakeBillingGateway implements BillingGateway {
   }
 
   async createCheckoutSession(input: Parameters<BillingGateway["createCheckoutSession"]>[0], idempotencyKey: string) {
+    return this.openSession(input, idempotencyKey);
+  }
+
+  async createSiteSetupSession(input: Parameters<BillingGateway["createSiteSetupSession"]>[0], idempotencyKey: string) {
+    return this.openSession(input, idempotencyKey);
+  }
+
+  private openSession(input: { customerId: string; expiresAt: Date }, idempotencyKey: string) {
     this.idempotencyKeys.push(idempotencyKey);
     if (this.failNextCheckout) {
       this.failNextCheckout = false;
@@ -90,6 +99,19 @@ export class FakeBillingGateway implements BillingGateway {
     return { id: sid, customerId, subscriptionId, status, paymentStatus };
   }
 
+  async getChargeCustomerId(id: string) {
+    if (!this.charges.has(id)) throw new Error(`No such charge ${id}`);
+    return this.charges.get(id) ?? null;
+  }
+
+  /** Simula el pago único del alta de la web: `unpaid` es una domiciliación que el banco aún no ha confirmado. */
+  completePayment(sessionId: string, paymentStatus: "paid" | "unpaid" = "paid") {
+    const session = this.sessions.get(sessionId);
+    if (!session) throw new Error(`No such session ${sessionId}`);
+    session.status = "complete";
+    session.paymentStatus = paymentStatus;
+  }
+
   /** Simula que el cliente paga el Checkout: crea la suscripción y la primera factura. */
   completeSession(sessionId: string, subscription: Omit<SubscriptionSnapshot, "id" | "customerId">, invoice?: Partial<InvoiceSnapshot>) {
     const session = this.sessions.get(sessionId);
@@ -106,8 +128,8 @@ export class FakeBillingGateway implements BillingGateway {
       subscriptionId,
       number: "CUB-0001",
       status: "paid",
-      totalCents: 49900,
-      taxCents: 8660,
+      totalCents: 29900,
+      taxCents: 5189,
       hostedUrl: `https://invoice.stripe.test/${invoiceId}`,
       pdfUrl: `https://invoice.stripe.test/${invoiceId}.pdf`,
       issuedAt: new Date("2027-01-15T10:00:00Z"),

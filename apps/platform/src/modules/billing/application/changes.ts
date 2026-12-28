@@ -8,6 +8,7 @@ import {
   monthlyKeysFor,
   nextPeriodModules,
   planAddModule,
+  planAddSite,
   planRemoveModule,
   removalIsDue,
   type AddPlan,
@@ -17,7 +18,7 @@ import {
 import { catalogLines, invoiceTotals } from "../domain/amounts";
 import type { SubscriptionItemSnapshot, SubscriptionSnapshot } from "../domain/snapshots";
 import { billedModules, isLiveSubscriptionStatus, moduleStatusFor } from "../domain/state";
-import { startCheckout } from "./checkout";
+import { findSiteSetupLink, hasSiteSetupProcessing, startCheckout } from "./checkout";
 import type { BillingDeps } from "./deps";
 import { applySubscriptionSnapshot, modulesInUse, pendingRemovals, syncModules } from "./sync";
 
@@ -52,7 +53,7 @@ export type ChangeResult =
   | { ok: true; kind: "CHECKOUT"; url: string }
   | { ok: false; code: ChangeError };
 
-interface LiveSubscription {
+export interface LiveSubscription {
   stripeSubscriptionId: string;
   stripeStatus: string;
   cancelAtPeriodEnd: boolean;
@@ -60,7 +61,7 @@ interface LiveSubscription {
   items: SubscriptionItemSnapshot[];
 }
 
-async function readLive(tenantId: string): Promise<LiveSubscription | null> {
+export async function readLive(tenantId: string): Promise<LiveSubscription | null> {
   const row = await getTenantDb(tenantId).subscription.findFirst({
     select: {
       stripeSubscriptionId: true,
@@ -86,7 +87,7 @@ async function courtesyModules(tenantId: string): Promise<ModuleKeyValue[]> {
 }
 
 /** Estado para decidir un cambio: de la suscripción leída de Stripe o, para pintar el panel, de la copia local. */
-async function planState(
+export async function planState(
   tenantId: string,
   subscription: {
     status: string;
@@ -106,7 +107,7 @@ async function planState(
   };
 }
 
-function localSnapshot(live: LiveSubscription) {
+export function localSnapshot(live: LiveSubscription) {
   return {
     status: live.stripeStatus,
     cancelAtPeriodEnd: live.cancelAtPeriodEnd,
@@ -493,6 +494,10 @@ export interface ModuleOptions {
   /** La misma cuota con IVA: es el próximo cobro si hay bajas programadas. */
   nextMonthlyWithVatCents: number;
   nextPeriodStartsAt: Date;
+  /** Enlace de pago vigente del alta de la web, si el superadmin lo ha generado, y la cuota que quedaría. */
+  sitePayment: { url: string; expiresAt: Date; setupCents: number; monthlyCents: number } | null;
+  /** El alta de la web está pagada por domiciliación y falta que la confirme el banco. */
+  siteProcessing: boolean;
 }
 
 /** BILL-04 a BILL-06 · Qué enseña "Tus módulos" en Ajustes → Plan y factura, sin llamar a Stripe. */
@@ -501,6 +506,9 @@ export async function getModuleOptions(tenantId: string, now: Date): Promise<Mod
   if (!live) return null;
   const state = await planState(tenantId, localSnapshot(live));
   const current = currentModules(state, now);
+  const sitePlan = planAddSite(state, now);
+  const siteProcessing = await hasSiteSetupProcessing(tenantId);
+  const siteLink = sitePlan.ok && !siteProcessing ? await findSiteSetupLink(tenantId, now) : null;
   const options = MODULE_KEYS.map((module): ModuleOption => {
     const leaving = state.pending.find((removal) => removal.module === module);
     if (leaving) return { module, state: "LEAVING", leavingAt: leaving.effectiveAt };
@@ -518,5 +526,7 @@ export async function getModuleOptions(tenantId: string, now: Date): Promise<Mod
     nextMonthlyCents: monthlyCentsFor(nextPeriodModules(state, now)),
     nextMonthlyWithVatCents: invoiceTotals(catalogLines(monthlyKeysFor(nextPeriodModules(state, now)))).totalCents,
     nextPeriodStartsAt: state.currentPeriodEnd,
+    sitePayment: siteLink && sitePlan.ok ? { ...siteLink, monthlyCents: sitePlan.monthlyCents } : null,
+    siteProcessing,
   };
 }

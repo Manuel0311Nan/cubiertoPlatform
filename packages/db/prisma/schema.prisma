@@ -102,8 +102,16 @@ enum BillingPlan {
 /// Enlace de pago del alta (BILL-03): abierto hasta que se paga o caduca (24 h)
 enum BillingCheckoutStatus {
   OPEN
+  /// Pagado por domiciliación y pendiente de que lo confirme el banco (solo SITE_SETUP)
+  PROCESSING
   COMPLETED
   EXPIRED
+}
+
+/// SIGNUP: alta con cuotas (BILL-03). SITE_SETUP: alta de la web para un local que ya paga (BILL-04)
+enum BillingCheckoutKind {
+  SIGNUP
+  SITE_SETUP
 }
 
 enum OutboxStatus {
@@ -390,6 +398,7 @@ model BillingInvoice {
 model BillingCheckout {
   id              String                @id @default(cuid())
   tenantId        String
+  kind            BillingCheckoutKind   @default(SIGNUP)
   /// { modules: ModuleKey[], pilot: boolean }: con esto se genera otro enlace si caduca
   request         Json
   status          BillingCheckoutStatus @default(OPEN)

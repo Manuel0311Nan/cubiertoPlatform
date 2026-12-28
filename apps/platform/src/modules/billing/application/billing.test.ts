@@ -58,7 +58,7 @@ function event(type: string, ids: Partial<BillingEvent>): BillingEvent {
   eventCounter += 1;
   const id = `evt_test_${uniqueSuffix()}_${eventCounter}`;
   eventIds.push(id);
-  return { id, type, customerId: null, subscriptionId: null, invoiceId: null, checkoutSessionId: null, ...ids };
+  return { id, type, customerId: null, subscriptionId: null, invoiceId: null, checkoutSessionId: null, chargeId: null, ...ids };
 }
 
 /** Alta con pago completa: Checkout, pago y webhook de checkout.session.completed. */
@@ -236,6 +236,29 @@ describe("BILL-08 · webhooks", () => {
   test("BILL-08: un evento de un cliente que no es de ningún local se ignora sin efectos", async () => {
     gateway.subscriptions.set("sub_other", { id: "sub_other", customerId: "cus_unknown", ...packSubscription() });
     const outcome = await handleBillingEvent(event("customer.subscription.updated", { subscriptionId: "sub_other", customerId: "cus_unknown" }), deps());
+    expect(outcome.status).toBe("ignored");
+  });
+
+  test("BILL-08: una disputa avisa al superadmin (el cliente sale del cargo) y no cambia los módulos", async () => {
+    const { tenantId, customerId } = await paidTenant(packSubscription({ status: "active", trialEnd: null }));
+    gateway.charges.set("ch_disputed", customerId);
+    const outcome = await handleBillingEvent(event("charge.dispute.created", { chargeId: "ch_disputed" }), deps());
+    expect(outcome.status).toBe("processed");
+    const alerts = await getTenantDb(tenantId).outboxEvent.findMany({ where: { type: "billing.admin_alert" }, select: { payload: true } });
+    expect(alerts.map((a) => (a.payload as { kind: string }).kind)).toEqual(["DISPUTE"]);
+    expect(await modules(tenantId)).toEqual({ SITE: "ACTIVE", MENU: "ACTIVE", RESERVATIONS: "ACTIVE" });
+  });
+
+  test("BILL-08: devolución y aviso de fraude también avisan; un cargo sin cliente de la plataforma se ignora", async () => {
+    const { tenantId, customerId } = await paidTenant(packSubscription({ status: "active", trialEnd: null }));
+    gateway.charges.set("ch_warned", customerId);
+    await handleBillingEvent(event("charge.refunded", { chargeId: "ch_refunded", customerId }), deps());
+    await handleBillingEvent(event("radar.early_fraud_warning.created", { chargeId: "ch_warned" }), deps());
+    const alerts = await getTenantDb(tenantId).outboxEvent.findMany({ where: { type: "billing.admin_alert" }, orderBy: { createdAt: "asc" }, select: { payload: true } });
+    expect(alerts.map((a) => (a.payload as { kind: string }).kind)).toEqual(["REFUND", "FRAUD_WARNING"]);
+
+    gateway.charges.set("ch_guest", null);
+    const outcome = await handleBillingEvent(event("charge.dispute.created", { chargeId: "ch_guest" }), deps());
     expect(outcome.status).toBe("ignored");
   });
 

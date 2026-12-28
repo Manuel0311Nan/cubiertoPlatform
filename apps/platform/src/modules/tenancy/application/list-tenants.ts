@@ -32,7 +32,7 @@ export async function listTenants(now = new Date()): Promise<TenantListItem[]> {
       createdAt: true,
       modules: { select: { module: true, status: true, overrideReason: true } },
       subscription: { select: { stripeStatus: true, pastDueSince: true } },
-      billingCheckouts: { where: { status: "OPEN" }, take: 1, select: { id: true } },
+      billingCheckouts: { where: { status: "OPEN", kind: "SIGNUP" }, take: 1, select: { id: true } },
       _count: { select: { memberships: { where: { role: "OWNER", deletedAt: null } } } },
       invitations: {
         where: { role: "OWNER", acceptedAt: null, revokedAt: null },
