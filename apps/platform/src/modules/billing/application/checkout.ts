@@ -63,7 +63,7 @@ async function ensureCustomer(
 }
 
 /** Caduca en Stripe las sesiones abiertas anteriores: nunca hay dos enlaces de pago válidos a la vez. */
-async function closeOpenCheckouts(tenantId: string, deps: BillingDeps): Promise<void> {
+export async function closeOpenCheckouts(tenantId: string, deps: BillingDeps): Promise<void> {
   const db = getTenantDb(tenantId);
   const open = await db.billingCheckout.findMany({ where: { status: "OPEN" }, select: { id: true, stripeSessionId: true } });
   for (const checkout of open) {
@@ -140,7 +140,7 @@ export interface PendingCheckout {
 /** El enlace de pago pendiente del local (el último abierto), aunque haya caducado. */
 export async function findPendingCheckout(tenantId: string, now: Date): Promise<PendingCheckout | null> {
   const checkout = await getTenantDb(tenantId).billingCheckout.findFirst({
-    where: { status: "OPEN" },
+    where: { status: "OPEN", kind: "SIGNUP" },
     orderBy: { createdAt: "desc" },
     select: { id: true, url: true, expiresAt: true, request: true },
   });
@@ -167,6 +167,21 @@ export async function payPendingCheckout(tenantId: string, actorUserId: string |
     return { ok: true, checkoutId: pending.id, url: pending.url, expiresAt: pending.expiresAt };
   }
   return startCheckout({ tenantId, request: pending.request, actorUserId }, deps);
+}
+
+/** ¿Hay un alta de la web pagada por domiciliación que el banco aún no ha confirmado? (BILL-04) */
+export async function hasSiteSetupProcessing(tenantId: string): Promise<boolean> {
+  return (await getTenantDb(tenantId).billingCheckout.count({ where: { kind: "SITE_SETUP", status: "PROCESSING" } })) > 0;
+}
+
+/** Enlace vigente del alta de la web, para la ficha del superadmin y para el panel del local. */
+export async function findSiteSetupLink(tenantId: string, now: Date): Promise<{ url: string; expiresAt: Date } | null> {
+  const checkout = await getTenantDb(tenantId).billingCheckout.findFirst({
+    where: { kind: "SITE_SETUP", status: "OPEN", url: { not: null }, expiresAt: { gt: now } },
+    orderBy: { createdAt: "desc" },
+    select: { url: true, expiresAt: true },
+  });
+  return checkout?.url && checkout.expiresAt ? { url: checkout.url, expiresAt: checkout.expiresAt } : null;
 }
 
 /** BILL-07: sesión de un solo uso del portal de cliente de Stripe. null si el local aún no es cliente. */

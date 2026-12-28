@@ -45,6 +45,7 @@ export const billing = {
     refresh: "Actualizar",
     canceled: "Has salido sin pagar. Puedes volver a intentarlo cuando quieras.",
     resume: "Seguir con mi plan",
+    sitePaid: "Gracias. En cuanto se confirme el pago, la web se suma a tu plan y te avisamos por email. Con domiciliación puede tardar unos días.",
   },
   /** BILL-04, BILL-05 y BILL-06: añadir y quitar módulos, pack automático y bajas. */
   changes: {
@@ -61,6 +62,9 @@ export const billing = {
     keep: "Mantener",
     keepLabel: (module: string) => `Mantener ${module}`,
     siteByRequest: "La web la preparamos contigo. Escríbenos y te contamos el alta.",
+    siteProcessing: "Alta pagada. La sumamos a tu plan en cuanto se confirme el pago.",
+    sitePay: (amount: string) => `Pagar el alta de la web, ${amount}`,
+    sitePayHint: (fee: string, date: Date) => `IVA incluido, un solo pago. Después, tu cuota pasa a ${fee} al mes + IVA. El enlace vale hasta el ${dateTime(date)}.`,
     locked: "Para cambiar módulos, tu plan tiene que estar al día y sin baja pedida.",
     nextFee: (amount: string, date: Date) => `Desde el ${dateTime(date)} pagarás ${amount} al mes + IVA.`,
     confirmTitle: "Revisa el cambio",
@@ -168,11 +172,31 @@ export const billing = {
       errors: {
         MODULES_REQUIRED: "Elige al menos un módulo.",
         PILOT_NEEDS_PACK: "El piloto es con el pack completo: marca los tres módulos.",
-        ALREADY_SUBSCRIBED: "Este local ya tiene una suscripción viva. Los módulos los cambia su responsable en Ajustes → Plan y factura.",
+        ALREADY_SUBSCRIBED: "Este local ya tiene una suscripción viva. Los módulos los cambia su responsable en Ajustes → Plan y factura; la web se añade con \"Añadir la web\".",
         NO_PENDING_CHECKOUT: "No hay ningún pago pendiente.",
         STRIPE_ERROR: "Stripe no ha respondido bien. Revisa la configuración (pnpm stripe:seed) e inténtalo de nuevo.",
         TAX_ID_INVALID: "Ese NIF no es válido. Revisa letras y números.",
+        NO_SUBSCRIPTION: "Este local no tiene un plan de pago. Prepara el pago del alta con la web marcada.",
+        ALREADY_ACTIVE: "Este local ya paga la web.",
+        SITE_LEAVING: "La web está de baja programada. Su responsable la mantiene en Ajustes → Plan y factura, sin pagar otra alta.",
+        PAYMENT_PENDING: "Este local tiene una cuota sin pagar. Cuando la pague, podrás añadir la web.",
+        PLAN_ENDING: "Este local ha pedido la baja de todo. Tiene que deshacerla antes de añadir la web.",
+        SITE_PAYMENT_PROCESSING: "El alta de la web ya está pagada y se está confirmando. No hace falta otro enlace.",
       } as Record<string, string>,
+      site: {
+        title: "Añadir la web",
+        intro: (setup: string) => `El responsable paga el alta de la web, ${setup} con IVA incluido, una sola vez. Al confirmarse el pago, la web se suma a su plan.`,
+        fee: (current: string, next: string) => `Su cuota pasa de ${current} a ${next} al mes + IVA.`,
+        feePack: (current: string, next: string) => `Con la web tiene los tres módulos: pasa al pack completo, de ${current} a ${next} al mes + IVA.`,
+        prorated: "El alta no incluye el primer mes: la parte que quede de este mes va en su próxima factura.",
+        hadSite: "Este local ya tuvo la web. Si entonces pagó el alta, no se le vuelve a cobrar: no le mandes este enlace.",
+        email: "Enviar también el enlace por email al responsable",
+        submit: "Generar el enlace de pago",
+        link: "Enlace de pago del alta de la web",
+        created: "Enlace de pago de la web listo.",
+        createdAndSent: "Enlace de pago de la web listo. El email al responsable sale ahora.",
+        processing: "El alta de la web está pagada por domiciliación. El banco tarda unos días en confirmarla y entonces la web se suma sola a su plan.",
+      },
     },
     createBilling: {
       legend: "Cómo se activan los módulos",
@@ -198,6 +222,20 @@ export const billing = {
       body: (tenant: string) =>
         `Hemos recibido el pago de ${tenant}. Tus módulos ya funcionan. En Ajustes → Plan y factura tienes tus facturas y puedes cambiar la forma de pago cuando quieras.`,
       cta: "Abrir el panel",
+    },
+    siteSetupLink: {
+      subject: (tenant: string) => `El pago del alta de la web de ${tenant}`,
+      title: "Tu web, a un paso",
+      body: (tenant: string, setup: string) =>
+        `Para añadir la web a tu plan de ${tenant}, paga el alta en la página segura de Stripe, con tarjeta o domiciliación. Son ${setup} con IVA incluido, una sola vez. Este enlace vale 24 horas; si caduca, escríbenos y te mandamos otro.`,
+      cta: "Pagar el alta de la web",
+    },
+    siteAdded: {
+      subject: (tenant: string) => `La web de ${tenant} ya está en tu plan`,
+      title: "Hemos recibido el pago de tu web",
+      body: (tenant: string, fee: string) =>
+        `La web ya forma parte del plan de ${tenant} y te escribiremos para prepararla contigo. Tu cuota pasa a ${fee} al mes + IVA. La parte que queda de este mes va en tu próxima factura.`,
+      cta: "Ver mi plan",
     },
     paymentFailed: {
       subject: (tenant: string) => `No hemos podido cobrar la cuota de ${tenant}`,
@@ -239,6 +277,23 @@ const ADMIN_ALERT_KINDS = {
     title: "Han disputado un pago",
     body: (tenant: string) =>
       `${tenant} (o su banco) ha disputado un cobro. Responde en Stripe antes del plazo que indica, con la factura y lo que hayas hablado con el local. Sus módulos siguen igual.`,
+  },
+  SITE_PAID: {
+    subject: "alta de la web pagada",
+    title: "Han pagado el alta de la web",
+    body: (tenant: string) => `${tenant} ha pagado el alta y la web ya está en su plan. Toca prepararla y, cuando esté publicada, marcarla en su ficha.`,
+  },
+  SITE_PAYMENT_FAILED: {
+    subject: "alta de la web sin cobrar",
+    title: "El banco ha rechazado el alta de la web",
+    body: (tenant: string) =>
+      `No se ha podido cobrar el alta de la web de ${tenant}. Su plan sigue igual, sin la web. Genera otro enlace en su ficha cuando lo hayas hablado con el local.`,
+  },
+  SITE_PAID_NOT_ADDED: {
+    subject: "web pagada sin plan",
+    title: "Han pagado la web, pero no se ha podido añadir",
+    body: (tenant: string) =>
+      `${tenant} ha pagado el alta de la web, pero ya no tiene un plan de pago al que sumarla. Habla con el local: devuelve el pago desde Stripe o prepara un alta nueva.`,
   },
   REFUND: {
     subject: "devolución hecha",

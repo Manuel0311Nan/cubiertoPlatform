@@ -134,6 +134,42 @@ function wrap<T>(what: string, run: () => Promise<T>): Promise<T> {
 /** Etiqueta del flujo de alta en el dashboard de Stripe (con sufijo aleatorio fijo, como pide Stripe). */
 const CHECKOUT_INTEGRATION_ID = "cubierto_alta_qhzmwpte";
 
+/** Lo común a todo Checkout: cliente, IVA, datos fiscales, tarjeta o SEPA, español y caducidad (05-pagos §4). */
+async function commonSessionParams(
+  stripe: Stripe,
+  input: { customerId: string; tenantId: string; checkoutId: string; successUrl: string; cancelUrl: string; expiresAt: Date },
+  keys: readonly LookupKey[],
+) {
+  const [prices, vat] = await Promise.all([priceIds(stripe, keys), vatRateId(stripe)]);
+  return {
+    // Sin Managed Payments aunque la cuenta lo tenga activado por defecto: ahí el vendedor y el IVA son
+    // de Stripe, y aquí factura Manuel con su propio IVA y el NIF del local (05-pagos §4). Además, Stripe
+    // rechaza con él los métodos de pago, `customer_update` y `tax_id_collection` de esta sesión.
+    managed_payments: { enabled: false },
+    integration_identifier: CHECKOUT_INTEGRATION_ID,
+    customer: input.customerId,
+    locale: "es",
+    line_items: keys.map((key) => ({ price: prices.get(key) as string, quantity: 1, tax_rates: [vat] })),
+    // Filtro sobre los métodos activos en el dashboard: tarjeta y SEPA (05-pagos §4).
+    allowed_payment_method_types: ["card", "sepa_debit"],
+    billing_address_collection: "required",
+    tax_id_collection: { enabled: true, required: "if_supported" },
+    customer_update: { name: "auto", address: "auto" },
+    // 05-pagos §8: aceptar las condiciones. Necesita su URL en el dashboard de Stripe (textos pendientes del abogado).
+    ...(process.env.STRIPE_REQUIRE_TERMS === "true" ? { consent_collection: { terms_of_service: "required" as const } } : {}),
+    metadata: { tenantId: input.tenantId, checkoutId: input.checkoutId },
+    client_reference_id: input.tenantId,
+    success_url: input.successUrl,
+    cancel_url: input.cancelUrl,
+    expires_at: Math.floor(input.expiresAt.getTime() / 1000),
+  } satisfies Omit<Stripe.Checkout.SessionCreateParams, "mode">;
+}
+
+function createdSession(session: Stripe.Checkout.Session): { id: string; url: string; expiresAt: Date } {
+  if (!session.url) throw new BillingGatewayError("Stripe no ha devuelto la URL del checkout");
+  return { id: session.id, url: session.url, expiresAt: toDate(session.expires_at) };
+}
+
 export function createStripeGateway(stripe: Stripe = getStripe()): BillingGateway {
   return {
     createCustomer: (input, idempotencyKey) =>
@@ -155,41 +191,36 @@ export function createStripeGateway(stripe: Stripe = getStripe()): BillingGatewa
       wrap("crear checkout", async () => {
         const { plan } = input;
         const keys: LookupKey[] = [...plan.monthlyKeys, ...(plan.setupKey ? [plan.setupKey] : [])];
-        const [prices, vat] = await Promise.all([priceIds(stripe, keys), vatRateId(stripe)]);
-        const metadata = { tenantId: input.tenantId, checkoutId: input.checkoutId };
+        const common = await commonSessionParams(stripe, input, keys);
         const session = await stripe.checkout.sessions.create(
           {
+            ...common,
             mode: "subscription",
-            // Sin Managed Payments aunque la cuenta lo tenga activado por defecto: ahí el vendedor y el IVA son
-            // de Stripe, y aquí factura Manuel con su propio IVA y el NIF del local (05-pagos §4). Además, Stripe
-            // rechaza con él los métodos de pago, `customer_update` y `tax_id_collection` de esta sesión.
-            managed_payments: { enabled: false },
-            integration_identifier: CHECKOUT_INTEGRATION_ID,
-            customer: input.customerId,
-            locale: "es",
-            line_items: keys.map((key) => ({ price: prices.get(key) as string, quantity: 1, tax_rates: [vat] })),
-            // Filtro sobre los métodos activos en el dashboard: tarjeta y SEPA (05-pagos §4).
-            allowed_payment_method_types: ["card", "sepa_debit"],
-            billing_address_collection: "required",
-            tax_id_collection: { enabled: true, required: "if_supported" },
-            customer_update: { name: "auto", address: "auto" },
             ...(plan.couponId ? { discounts: [{ coupon: plan.couponId }] } : {}),
-            // 05-pagos §8: aceptar las condiciones. Necesita su URL en el dashboard de Stripe (textos pendientes del abogado).
-            ...(process.env.STRIPE_REQUIRE_TERMS === "true" ? { consent_collection: { terms_of_service: "required" as const } } : {}),
             subscription_data: {
-              metadata,
+              metadata: common.metadata,
               ...(plan.trialDays ? { trial_period_days: plan.trialDays } : {}),
             },
-            metadata,
-            client_reference_id: input.tenantId,
-            success_url: input.successUrl,
-            cancel_url: input.cancelUrl,
-            expires_at: Math.floor(input.expiresAt.getTime() / 1000),
           },
           { idempotencyKey },
         );
-        if (!session.url) throw new BillingGatewayError("Stripe no ha devuelto la URL del checkout");
-        return { id: session.id, url: session.url, expiresAt: toDate(session.expires_at) };
+        return createdSession(session);
+      }),
+
+    createSiteSetupSession: (input, idempotencyKey) =>
+      wrap("crear el pago de la web", async () => {
+        const common = await commonSessionParams(stripe, input, ["site_setup"]);
+        const session = await stripe.checkout.sessions.create(
+          {
+            ...common,
+            mode: "payment",
+            // En modo pago, Stripe solo hace factura si se pide: tiene que salir en el panel como las demás (BILL-10).
+            invoice_creation: { enabled: true, invoice_data: { metadata: common.metadata } },
+            payment_intent_data: { metadata: common.metadata },
+          },
+          { idempotencyKey },
+        );
+        return createdSession(session);
       }),
 
     expireCheckoutSession: (id) =>

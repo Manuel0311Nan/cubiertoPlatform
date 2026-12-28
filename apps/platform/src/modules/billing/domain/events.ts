@@ -2,16 +2,42 @@
 export const BILLING_WELCOME_EVENT = "billing.welcome";
 export const BILLING_PAYMENT_FAILED_EVENT = "billing.payment_failed";
 export const BILLING_ADMIN_ALERT_EVENT = "billing.admin_alert";
+/** BILL-04: enlace de pago del alta de la web, y aviso de que ya está en el plan. */
+export const BILLING_SITE_SETUP_LINK_EVENT = "billing.site_setup_link";
+export const BILLING_SITE_ADDED_EVENT = "billing.site_added";
 
 /**
  * Por qué se avisa al superadmin (05-pagos §5, BILL-08 y BILL-09). Disputas, devoluciones y avisos de
- * fraude no cambian el estado del local: Manuel decide qué hacer desde Stripe.
+ * fraude no cambian el estado del local: Manuel decide qué hacer desde Stripe. SITE_*: el alta de la
+ * web de un local que ya paga (BILL-04), pagada, rechazada por el banco o pagada sin plan al que sumarla.
  */
-export type BillingAlertKind = "SEPA_FAILED" | "SUSPENDED" | "DISPUTE" | "REFUND" | "FRAUD_WARNING";
+export type BillingAlertKind =
+  | "SEPA_FAILED"
+  | "SUSPENDED"
+  | "DISPUTE"
+  | "REFUND"
+  | "FRAUD_WARNING"
+  | "SITE_PAID"
+  | "SITE_PAYMENT_FAILED"
+  | "SITE_PAID_NOT_ADDED";
 
 export interface BillingWelcomePayload {
   tenantId: string;
   tenantName: string;
+}
+
+export interface BillingSiteSetupLinkPayload {
+  tenantId: string;
+  tenantName: string;
+  /** El enlace se lee al enviar: si ya no vale, el email no sale. */
+  checkoutId: string;
+}
+
+export interface BillingSiteAddedPayload {
+  tenantId: string;
+  tenantName: string;
+  /** Cuota mensual sin IVA a precio de catálogo con la web dentro. */
+  monthlyCents: number;
 }
 
 export interface BillingPaymentFailedPayload {

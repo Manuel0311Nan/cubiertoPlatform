@@ -16,6 +16,17 @@ export function billingWelcomeEmail(input: { to: string; tenantName: string; url
   return message(input.to, w.subject(input.tenantName), w.title, w.body(input.tenantName), w.cta, input.url, t.footer);
 }
 
+/** BILL-04: enlace de pago del alta de la web para un local que ya paga otros módulos. */
+export function billingSiteSetupLinkEmail(input: { to: string; tenantName: string; setup: string; url: string }): EmailMessage {
+  const s = t.siteSetupLink;
+  return message(input.to, s.subject(input.tenantName), s.title, s.body(input.tenantName, input.setup), s.cta, input.url, t.footer);
+}
+
+export function billingSiteAddedEmail(input: { to: string; tenantName: string; fee: string; url: string }): EmailMessage {
+  const s = t.siteAdded;
+  return message(input.to, s.subject(input.tenantName), s.title, s.body(input.tenantName, input.fee), s.cta, input.url, t.footer);
+}
+
 export function billingPaymentFailedEmail(input: { to: string; tenantName: string; url: string }): EmailMessage {
   const f = t.paymentFailed;
   return message(input.to, f.subject(input.tenantName), f.title, f.body(input.tenantName), f.cta, input.url, t.footer);

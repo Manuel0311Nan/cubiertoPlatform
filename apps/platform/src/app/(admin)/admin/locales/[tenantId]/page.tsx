@@ -5,7 +5,9 @@ import { es } from "@/i18n/es";
 import { adminModuleOverrideAction, adminRenewCheckoutAction, adminStartCheckoutAction } from "@/modules/billing/actions";
 import { getTenantBillingAdmin } from "@/modules/billing/application/admin";
 import { isBillingEnabled } from "@/modules/billing/application/deps";
+import { getSiteSetupView } from "@/modules/billing/application/site-setup";
 import { formatEuros } from "@/modules/billing/domain/amounts";
+import { SiteSetupCard } from "@/modules/billing/ui/site-setup-card";
 import { listImpersonationLog } from "@/modules/identity/application/impersonation";
 import { ImpersonationAdminCard } from "@/modules/identity/ui/impersonation-admin-card";
 import { appBaseUrl } from "@/modules/menu/infra/app-url";
@@ -51,8 +53,12 @@ export default async function TenantDetailPage({ params, searchParams }: { param
   const data = await getTenantBillingAdmin(tenantId);
   if (!data) notFound();
   const { tenant, subscription, pendingCheckout } = data;
-  const [website, impersonationLog] = await Promise.all([getWebsiteAdmin(tenant.id), listImpersonationLog(tenant.id)]);
   const billingEnabled = isBillingEnabled();
+  const [website, impersonationLog, siteSetup] = await Promise.all([
+    getWebsiteAdmin(tenant.id),
+    listImpersonationLog(tenant.id),
+    billingEnabled ? getSiteSetupView(tenant.id, new Date()) : null,
+  ]);
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-5 py-7 md:px-8">
@@ -70,6 +76,8 @@ export default async function TenantDetailPage({ params, searchParams }: { param
       {query.alta === "pago" ? <Notice>{t.createdWithPayment}</Notice> : null}
       {query.alta === "pago-fallido" ? <Alert>{t.paymentFailed}</Alert> : null}
       {query.pago === "listo" ? <Notice>{t.checkoutCreated}</Notice> : null}
+      {query.pago === "web" ? <Notice>{t.site.created}</Notice> : null}
+      {query.pago === "web-enviado" ? <Notice>{t.site.createdAndSent}</Notice> : null}
       {query.error ? <Alert>{t.errors[query.error] ?? t.errors.STRIPE_ERROR}</Alert> : null}
       {query.modulo === "ok" ? <Notice>{t.overrideSaved}</Notice> : null}
       {query.modulo === "REASON_REQUIRED" ? <Alert>{t.reasonRequired}</Alert> : null}
@@ -169,6 +177,8 @@ export default async function TenantDetailPage({ params, searchParams }: { param
           </form>
         </section>
       ) : null}
+
+      {siteSetup ? <SiteSetupCard tenantId={tenant.id} setup={siteSetup} /> : null}
 
       <WebsiteAdminCard tenantId={tenant.id} website={website} siteUrl={venueSiteUrl(tenant.slug)} result={query.web} />
 

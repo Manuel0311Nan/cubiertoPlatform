@@ -100,6 +100,8 @@ export default async function PlanPage({
     getModuleOptions(tenantId, now),
   ]);
   const { subscription, pendingCheckout } = overview;
+  // BILL-04: vuelve de pagar el alta de la web y el webhook aún no ha llegado. No se le ofrece pagar otra vez.
+  const sitePaid = params.pago === "web" && subscription !== null && !subscription.modules.includes("SITE");
   const activating = params.pago === "ok" && !subscription;
 
   // BILL-04 a BILL-06: la confirmación de un cambio, con sus importes, sale de la URL (funciona sin JavaScript).
@@ -122,7 +124,15 @@ export default async function PlanPage({
           {changeDone}
         </p>
       ) : null}
-      {params.pago === "cancelado" && !subscription ? (
+      {sitePaid ? (
+        <>
+          <p role="status" className="rounded-xl border-2 border-bottle bg-white p-3 text-sm">
+            {t.sitePaid}
+          </p>
+          <ActivatingRefresh active />
+        </>
+      ) : null}
+      {params.pago === "web-cancelado" || (params.pago === "cancelado" && !subscription) ? (
         <p role="status" className="rounded-xl border-2 border-line bg-white p-3 text-sm">
           {t.canceled}
         </p>
@@ -160,7 +170,7 @@ export default async function PlanPage({
       ) : null}
       {request?.kind === "cancel" && subscription ? <ConfirmCancel periodEnd={subscription.currentPeriodEnd} /> : null}
 
-      {subscription && moduleOptions ? <ModuleChanges options={moduleOptions} /> : null}
+      {subscription && moduleOptions ? <ModuleChanges options={sitePaid ? { ...moduleOptions, sitePayment: null, siteProcessing: true } : moduleOptions} /> : null}
 
       {!subscription && pendingCheckout && !activating ? (
         <section aria-labelledby="pending-title" className="flex flex-col gap-3 rounded-2xl border-2 border-saffron bg-white p-5">

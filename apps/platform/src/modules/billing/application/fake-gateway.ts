@@ -37,6 +37,14 @@ export class FakeBillingGateway implements BillingGateway {
   }
 
   async createCheckoutSession(input: Parameters<BillingGateway["createCheckoutSession"]>[0], idempotencyKey: string) {
+    return this.openSession(input, idempotencyKey);
+  }
+
+  async createSiteSetupSession(input: Parameters<BillingGateway["createSiteSetupSession"]>[0], idempotencyKey: string) {
+    return this.openSession(input, idempotencyKey);
+  }
+
+  private openSession(input: { customerId: string; expiresAt: Date }, idempotencyKey: string) {
     this.idempotencyKeys.push(idempotencyKey);
     if (this.failNextCheckout) {
       this.failNextCheckout = false;
@@ -94,6 +102,14 @@ export class FakeBillingGateway implements BillingGateway {
   async getChargeCustomerId(id: string) {
     if (!this.charges.has(id)) throw new Error(`No such charge ${id}`);
     return this.charges.get(id) ?? null;
+  }
+
+  /** Simula el pago único del alta de la web: `unpaid` es una domiciliación que el banco aún no ha confirmado. */
+  completePayment(sessionId: string, paymentStatus: "paid" | "unpaid" = "paid") {
+    const session = this.sessions.get(sessionId);
+    if (!session) throw new Error(`No such session ${sessionId}`);
+    session.status = "complete";
+    session.paymentStatus = paymentStatus;
   }
 
   /** Simula que el cliente paga el Checkout: crea la suscripción y la primera factura. */

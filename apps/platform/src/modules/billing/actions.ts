@@ -1,8 +1,10 @@
 "use server";
 
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireSuperadmin } from "@/modules/identity/session";
+import { dispatchOutboxEvent } from "@/modules/notifications/application/outbox";
 import { requireOwner } from "@/modules/tenancy/panel";
 import { MODULE_KEYS } from "@/modules/tenancy/domain/modules";
 import { reportException } from "@/observability/report";
@@ -10,6 +12,7 @@ import { setModuleOverride } from "./application/admin";
 import { addModule, cancelPlan, resumePlan, scheduleRemoval, undoRemoval, type ChangeResult } from "./application/changes";
 import { openCustomerPortal, payPendingCheckout, startCheckout } from "./application/checkout";
 import { defaultBillingDeps } from "./application/deps";
+import { startSiteSetup } from "./application/site-setup";
 
 /**
  * Server Actions de cobros. Finas: validan con Zod y llaman a `application/`.
@@ -126,6 +129,22 @@ export async function adminRenewCheckoutAction(formData: FormData): Promise<void
   if (!parsed.success) redirect("/admin");
   const result = await payPendingCheckout(parsed.data, session.user.id, await defaultBillingDeps());
   redirect(adminPath(parsed.data, result.ok ? "pago=listo" : `error=${result.code}`));
+}
+
+const siteSetupSchema = z.object({ tenantId: tenantIdSchema, email: z.literal("on").optional() });
+
+/** BILL-04 (superadmin): enlace de pago del alta de la web para un local que ya paga otros módulos. */
+export async function adminStartSiteSetupAction(formData: FormData): Promise<void> {
+  const session = await requireSuperadmin();
+  const parsed = siteSetupSchema.safeParse({ tenantId: formData.get("tenantId"), email: formData.get("email") ?? undefined });
+  if (!parsed.success) redirect("/admin");
+  const { tenantId, email } = parsed.data;
+  const result = await startSiteSetup({ tenantId, actorUserId: session.user.id, sendEmail: email === "on" }, await defaultBillingDeps());
+  if (!result.ok) redirect(adminPath(tenantId, `error=${result.code}`));
+  const { emailEventId } = result;
+  // El email sale después de responder (PLT-08); si falla, lo recoge el barrido.
+  if (emailEventId) after(() => dispatchOutboxEvent(emailEventId));
+  redirect(adminPath(tenantId, `pago=${emailEventId ? "web-enviado" : "web"}`));
 }
 
 const overrideSchema = z.object({

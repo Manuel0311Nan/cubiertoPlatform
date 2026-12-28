@@ -52,6 +52,9 @@ export function catalogLines(keys: readonly LookupKey[], options: { pilotDiscoun
   });
 }
 
+/** Lo que paga el local por el alta de la web: 499,00 € con IVA (05-pagos §3). */
+export const SITE_SETUP_TOTAL_CENTS = invoiceTotals(catalogLines(["site_setup"])).totalCents;
+
 const euroFormat = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
 
 /** 9559 → "95,59 €". */

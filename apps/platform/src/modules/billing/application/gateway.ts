@@ -30,6 +30,14 @@ export interface BillingGateway {
     },
     idempotencyKey: string,
   ): Promise<{ id: string; url: string; expiresAt: Date }>;
+  /**
+   * BILL-04: pago único del alta de la web (`site_setup`) de un local que ya tiene suscripción, con su
+   * factura. No toca la suscripción: la web se suma al confirmarse el pago.
+   */
+  createSiteSetupSession(
+    input: { customerId: string; tenantId: string; checkoutId: string; successUrl: string; cancelUrl: string; expiresAt: Date },
+    idempotencyKey: string,
+  ): Promise<{ id: string; url: string; expiresAt: Date }>;
   expireCheckoutSession(id: string): Promise<void>;
   createPortalSession(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
   getSubscription(id: string): Promise<SubscriptionSnapshot>;
