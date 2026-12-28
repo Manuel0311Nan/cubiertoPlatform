@@ -105,8 +105,9 @@ model BillingInvoice {                             // espejo para la lista del p
 model BillingCheckout {                            // enlace de pago del alta (BILL-03), 5/12/2026
   id              String   @id @default(cuid())
   tenantId        String
+  kind            BillingCheckoutKind              // SIGNUP (alta, BILL-03) | SITE_SETUP (añadir la web, BILL-04)
   request         Json                             // { modules, pilot }: para regenerarlo igual si caduca
-  status          BillingCheckoutStatus            // OPEN | COMPLETED | EXPIRED
+  status          BillingCheckoutStatus            // OPEN | PROCESSING (SITE_SETUP con SEPA sin confirmar) | COMPLETED | EXPIRED
   stripeSessionId String?  @unique
   url             String?
   expiresAt       DateTime?
@@ -163,9 +164,15 @@ Como Manuel quiero que, al dar de alta un local, su dueño pague cuota y alta en
 - **Construido (7/12/2026)**, con estas decisiones a confirmar:
   - La confirmación es un paso en la misma página (`?cambio=anadir&m=…`), sin JavaScript: dice la cuota nueva y que este mes se paga solo la parte que queda, en la próxima factura.
   - **La web no se añade sola desde el panel**: lleva alta (499 €) y la hace Manuel a mano en su repositorio (01-webs), así que el panel dice "La web la preparamos contigo. Escríbenos" y el alta sigue siendo del superadmin.
+  - **"Añadir la web" (28/12/2026):** para un local que ya paga carta o reservas, el superadmin genera en su ficha un enlace de pago único con `site_setup` (499 € IVA incluido), vinculado al local. Vale 24 h, se puede enviar por email al responsable y mientras vale sale también en su panel. Es un Checkout en modo `payment`, con factura (`invoice_creation`), sin Managed Payments (`BillingCheckout.kind = SITE_SETUP`).
+    - Al confirmarse el pago, el webhook suma la web a la suscripción viva; si ya tiene carta y reservas, pasa a `pack_monthly`. Un email al responsable y un aviso al superadmin.
+    - **El alta no incluye el primer mes de la web**, ni siquiera si con ella llega al pack: la parte que queda del periodo se prorratea en la próxima factura, como al añadir cualquier módulo. A confirmar.
+    - Con domiciliación, la web no se suma hasta que el banco confirma (`PROCESSING`); si lo rechaza, el plan sigue igual y se avisa al superadmin. A diferencia del alta (§5), aquí el pago no está ligado a la suscripción y un rechazo no la pondría en impago.
+    - No se puede generar con la cuota sin pagar, con la baja de todo pedida, con la web de baja programada (se deshace en el panel, sin otra alta) ni con un alta de la web ya pagada y pendiente. Generar otro enlace anula el anterior.
+    - Si el local se queda sin suscripción antes de pagar el enlace, el pago no activa nada y se avisa al superadmin para devolverlo o preparar un alta nueva.
   - Con la cuota sin pagar (`past_due`, `unpaid`…) o con la baja de todo pedida no se puede añadir: primero se paga o se deshace la baja.
   - Añadir un módulo que tiene una baja programada es deshacer esa baja (BILL-06).
-  - Llegar al pack añadiendo módulos **no cobra el alta del pack** (`pack_setup`): solo cambia la cuota a 79 €.
+  - Llegar al pack añadiendo módulos **no cobra el alta del pack** (`pack_setup`): solo cambia la cuota a 79 €. Si lo que falta es la web, sí se paga su alta (`site_setup`).
 
 ### BILL-05 · Pack automático
 - Tres módulos activos = un único *item* `pack_monthly`. Nunca se cobran los tres sueltos a la vez.
@@ -269,6 +276,8 @@ Tests que nombran su ID:
 - [ ] **Veri\*factu:** app de Stripe o programa del gestor (BILL-13). Con el aplazamiento al 6/10/2028 (RDL 43/2026, pendiente de convalidar) ya no corre para marzo de 2027: decidir con el gestor.
 - [x] **Precio anual** (7/12/2026): de momento no se ofrece. Se retomará con datos del piloto.
 - [ ] **Web desde el panel** (BILL-04, 7/12/2026): ¿de acuerdo en que la web no se añade sola desde el panel, sino que se pide (lleva alta y la hace Manuel)?
+- [ ] **Primer mes al añadir la web** (BILL-04, 28/12/2026): el alta no lo incluye y se prorratea, también si pasa al pack. En un alta nueva del pack sí va incluido. ¿De acuerdo?
+- [ ] **Local que vuelve a contratar la web:** si ya pagó su alta, ¿se le vuelve a cobrar? BILL-05 dice que no para el pack; hoy no hay forma de sumarla sin cobrar el alta y la ficha solo avisa.
 - [ ] **Pack sin alta al añadir** (BILL-04, 7/12/2026): llegar al pack añadiendo módulos no cobra `pack_setup`. ¿De acuerdo?
 - [ ] **Bajas 48 h antes en Stripe** (BILL-06, 7/12/2026): el módulo se quita de la suscripción hasta 48 h antes del fin del periodo para que no entre en la renovación; en la plataforma sigue funcionando hasta la fecha.
 - [ ] **Cortesía que pasa a pago** (5/12/2026): al pagarse un módulo que estaba activo sin pago se quita la cortesía. ¿De acuerdo?
