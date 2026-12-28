@@ -49,10 +49,10 @@ Resumen de todo lo decidido antes de empezar a programar la plataforma. Léelo j
 |---|---|
 | Carta digital con QR | 24 €/mes |
 | Reservas | 44 €/mes |
-| Web + mantenimiento | 39 €/mes + alta de 499 € IVA incluido (pago único) |
-| Pack con los tres | 79 €/mes + alta de 499 € **IVA incluido** (412,40 € + IVA), pago único |
+| Web + mantenimiento | 39 €/mes + alta de 299 € IVA incluido (pago único) |
+| Pack con los tres | 79 €/mes + alta de 299 € **IVA incluido** (247,11 € + IVA), pago único |
 
-Piloto: 3 locales de Alcalá con el pack completo: 250 € IVA incluido el primer mes (alta y primera cuota) y después la cuota normal del pack, con un 10 % de descuento en la cuota durante el primer año (no se publica en la web). Estrategia de venta: entrar con la carta QR (barata, se ve en un día) y subir a reservas o al pack.
+Piloto: 3 locales de Alcalá con el pack completo: 149 € IVA incluido el primer mes (alta y primera cuota) y después la cuota normal del pack, con un 10 % de descuento en la cuota durante el primer año (no se publica en la web). Estrategia de venta: entrar con la carta QR (barata, se ve en un día) y subir a reservas o al pack.
 
 ## 5. Specs (`modulos/`)
 

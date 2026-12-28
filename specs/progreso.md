@@ -318,8 +318,10 @@ Los textos legales son un borrador **pendiente del abogado**; lo que falta va en
 
 #### Añadir la web a un local que ya paga · BILL-04 (rama `feat/bill-04-anadir-web`, 28/12/2026)
 
-- **En la ficha del local (superadmin):** tarjeta "Añadir la web" si paga carta o reservas y no la web. Genera un enlace de pago único de 499 € IVA incluido, vinculado al local, y si se marca la casilla lo manda por email al responsable. El enlace vale 24 h y sale también en su Ajustes → Plan y factura.
+- **En la ficha del local (superadmin):** tarjeta "Añadir la web" si paga carta o reservas y no la web. Genera un enlace de pago único de 299 € IVA incluido, vinculado al local, y si se marca la casilla lo manda por email al responsable. El enlace vale 24 h y sale también en su Ajustes → Plan y factura.
 - **Al confirmarse el pago**, el webhook suma la web a su suscripción o la pasa al pack de 79 €, avisa al local y al superadmin, y la factura sale en el panel. Con domiciliación espera a que confirme el banco.
+- **Descuento en el alta (BILL-11):** normal, rebajada o gratis para un local, al crearlo, en "Preparar el pago del alta" y en "Añadir la web". Queda en la auditoría y en la ficha.
+- **Precios nuevos:** alta 299 € (web suelta y pack) y piloto 149 €, IVA incluido. Hay que ejecutar `pnpm stripe:seed` justo después de desplegar.
 - **Base de datos:** migración `20261228000000_site_setup_checkout`, solo añadidos (`BillingCheckout.kind` y el estado `PROCESSING`).
 - **Sin probar contra Stripe real:** falta un pago con tarjeta y otro con domiciliación en modo prueba.
 
@@ -386,7 +388,8 @@ Las que han cambiado cómo funciona algo. La lista completa con fechas está en 
 | 7/12 | "Reservada" como cuarto estado de la mesa en la sala: tiene una reserva más tarde en el turno | Con la vista por turno, el personal quiere saber qué mesas no puede dar a un walk-in aunque ahora estén libres |
 | 28/12 | El Checkout desactiva Managed Payments en cada petición | La cuenta de Stripe lo trae activado por defecto y rechazaba el pago con un 400. Con él, el vendedor y la factura serían de Stripe y no de Manuel (05-pagos §4) |
 | 28/12 | El webhook avisa al superadmin de disputas, devoluciones y avisos de fraude, y el Checkout lleva `integration_identifier`. Se mantiene el filtro de tarjeta y SEPA | Sin esos avisos, una disputa se pierde por plazo sin que nadie lo vea. El filtro evita que salga en el pago otro método activado en Stripe por error |
-| 28/12 | El alta de la web de un local que ya paga no incluye el primer mes: se prorratea, también si pasa al pack | Son las dos reglas que ya había: `site_setup` no incluye cuota y añadir un módulo se prorratea (05-pagos §3 y §4). **A confirmar por Manuel** |
+| 28/12 | El alta de la web de un local que ya paga no incluye el primer mes: se prorratea, también si pasa al pack | Son las dos reglas que ya había: `site_setup` no incluye cuota y añadir un módulo se prorratea (05-pagos §3 y §4). Confirmado por Manuel el 28/12 |
+| 28/12 | Con el alta del pack gratis no hay primer mes incluido: la primera cuota se cobra al contratar | El mes iba dentro del alta; regalar las dos cosas sería otro descuento. **A confirmar por Manuel** |
 | 28/12 | La web se suma cuando el dinero está confirmado, no al completar el Checkout | Es un pago aparte de la suscripción: si el banco rechaza la domiciliación, no quedaría ningún impago que la quitara sola |
 
 ## Decisiones pendientes que afectan a lo construido
