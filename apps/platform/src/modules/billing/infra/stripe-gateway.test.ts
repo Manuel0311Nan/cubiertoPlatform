@@ -59,6 +59,7 @@ describe("BILL-04 · pago del alta de la web en Stripe", () => {
         customerId: "cus_1",
         tenantId: "tenant_1",
         checkoutId: "checkout_2",
+        setupUnitCents: null,
         successUrl: "https://app.example.test/ok",
         cancelUrl: "https://app.example.test/no",
         expiresAt: new Date("2027-01-01T00:00:00Z"),
@@ -77,5 +78,33 @@ describe("BILL-04 · pago del alta de la web en Stripe", () => {
     // Stripe rechaza `subscription_data` en modo pago.
     expect(params).not.toHaveProperty("subscription_data");
     expect(options).toEqual({ idempotencyKey: "site-setup:checkout_2" });
+  });
+});
+
+describe("BILL-11 · alta rebajada en Stripe", () => {
+  test("BILL-11: cobra el mismo producto con otro importe y deja la cuota con su precio del catálogo", async () => {
+    const plan = buildCheckoutPlan({ modules: ["SITE", "RESERVATIONS"], pilot: false, setupCents: 19900 });
+    if (!plan.ok) throw new Error(plan.code);
+    const { stripe, create } = fakeStripe();
+    await createStripeGateway(stripe).createCheckoutSession(
+      {
+        customerId: "cus_1",
+        tenantId: "tenant_1",
+        checkoutId: "checkout_3",
+        plan: { ...plan.value, monthlyKeys: ["reservations_monthly"] },
+        successUrl: "https://app.example.test/ok",
+        cancelUrl: "https://app.example.test/no",
+        expiresAt: new Date("2027-01-01T00:00:00Z"),
+      },
+      "checkout:checkout_3",
+    );
+    expect(create.mock.calls[0]![0].line_items).toEqual([
+      { price: "price_reservations", quantity: 1, tax_rates: ["txr_1"] },
+      {
+        price_data: { currency: "eur", product: "cubierto_site_setup", unit_amount: 16446, tax_behavior: "exclusive" },
+        quantity: 1,
+        tax_rates: ["txr_1"],
+      },
+    ]);
   });
 });

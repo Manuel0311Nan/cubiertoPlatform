@@ -1,4 +1,4 @@
-import { claimWebhookEvent, getSystemDb, getTenantDb } from "@cubierto/db";
+import { claimWebhookEvent, getSystemDb, getTenantDb, type TenantTransaction } from "@cubierto/db";
 import type { ModuleKeyValue } from "@/modules/tenancy/domain/modules";
 import { reportException } from "@/observability/report";
 import {
@@ -13,9 +13,10 @@ import {
 } from "../domain/events";
 import { monthlyCentsFor, monthlyKeysFor, nextPeriodModules, planAddSite, type SiteSetupError } from "../domain/changes";
 import type { CheckoutSessionSnapshot, SubscriptionSnapshot } from "../domain/snapshots";
+import { fullSetupCents, resolveSetupPrice, type SetupPriceError } from "../domain/setup-price";
 import { billedModules, isLiveSubscriptionStatus } from "../domain/state";
 import { localSnapshot, planState, readLive } from "./changes";
-import { CHECKOUT_TTL_MS, closeOpenCheckouts, findSiteSetupLink, hasSiteSetupProcessing } from "./checkout";
+import { CHECKOUT_TTL_MS, closeOpenCheckouts, discountRequest, findSiteSetupLink, hasSiteSetupProcessing, type SiteSetupLink } from "./checkout";
 import { billingAppUrl, PLAN_SETTINGS_PATH, type BillingDeps } from "./deps";
 import { addOutbox } from "./outbox-events";
 import { applySubscriptionSnapshot } from "./sync";
@@ -23,21 +24,27 @@ import type { WebhookOutcome } from "./webhook";
 
 /**
  * BILL-04 · "Añadir la web" a un local que ya paga carta o reservas. El superadmin genera un enlace
- * de pago único con el alta (`site_setup`, 499 € IVA incluido). Al confirmarse el pago, el webhook
+ * de pago único con el alta (`site_setup`, 299 € IVA incluido). Al confirmarse el pago, el webhook
  * suma la web a la suscripción que ya tiene, prorrateada como cualquier otro módulo, o la pasa al
  * pack si con ella tiene los tres (BILL-05). Nada se activa antes de que el dinero esté confirmado:
  * con domiciliación, eso tarda unos días (`PROCESSING`).
  */
 
+type StartError = SiteSetupError | SetupPriceError | "NO_SUBSCRIPTION" | "SITE_PAYMENT_PROCESSING" | "STRIPE_ERROR";
+
 export type SiteSetupResult =
   | { ok: true; checkoutId: string; url: string; emailEventId: string | null }
-  | { ok: false; code: SiteSetupError | "NO_SUBSCRIPTION" | "SITE_PAYMENT_PROCESSING" | "STRIPE_ERROR" };
+  | { ok: false; code: StartError };
 
 export async function startSiteSetup(
-  input: { tenantId: string; actorUserId: string; sendEmail: boolean },
+  input: { tenantId: string; actorUserId: string; sendEmail: boolean; setupCents?: number },
   deps: BillingDeps,
 ): Promise<SiteSetupResult> {
   const { tenantId, actorUserId } = input;
+  const price = resolveSetupPrice(["SITE"], input.setupCents);
+  if (!price.ok) return price;
+  // Gratis no hay nada que pagar: va por `addSiteForFree`, que confirma antes la cuota nueva.
+  if (price.key === null) return { ok: false, code: "SETUP_INVALID" };
   const db = getTenantDb(tenantId);
   const [live, tenant] = await Promise.all([
     readLive(tenantId),
@@ -55,19 +62,11 @@ export async function startSiteSetup(
     const plan = planAddSite(await planState(tenantId, fresh), now);
     if (!plan.ok) return plan;
 
-    // Si acaba de pagar el enlace anterior y el webhook aún no ha llegado, otro enlace sería cobrar dos veces.
-    const open = await db.billingCheckout.findMany({
-      where: { kind: "SITE_SETUP", status: "OPEN", stripeSessionId: { not: null } },
-      select: { stripeSessionId: true },
-    });
-    for (const { stripeSessionId } of open) {
-      const session = await deps.gateway.getCheckoutSession(stripeSessionId as string);
-      if (session.status === "complete") return { ok: false, code: "SITE_PAYMENT_PROCESSING" };
-    }
+    if (await hasJustPaid(tenantId, deps)) return { ok: false, code: "SITE_PAYMENT_PROCESSING" };
     await closeOpenCheckouts(tenantId, deps);
 
     const checkout = await db.billingCheckout.create({
-      data: { tenantId, kind: "SITE_SETUP", request: { modules: ["SITE"], pilot: false }, createdByUserId: actorUserId },
+      data: { tenantId, kind: "SITE_SETUP", request: { modules: ["SITE"], pilot: false, ...discountRequest(price.discount) }, createdByUserId: actorUserId },
       select: { id: true },
     });
     const session = await deps.gateway.createSiteSetupSession(
@@ -75,6 +74,7 @@ export async function startSiteSetup(
         customerId,
         tenantId,
         checkoutId: checkout.id,
+        setupUnitCents: price.unitCents,
         successUrl: billingAppUrl(`${PLAN_SETTINGS_PATH}?pago=web`),
         cancelUrl: billingAppUrl(`${PLAN_SETTINGS_PATH}?pago=web-cancelado`),
         expiresAt: new Date(now.getTime() + CHECKOUT_TTL_MS),
@@ -91,7 +91,7 @@ export async function startSiteSetup(
           tenantId,
           actorUserId,
           action: "billing.site_setup_created",
-          data: { checkoutId: checkout.id, items: plan.stripeKeys, emailed: input.sendEmail },
+          data: { checkoutId: checkout.id, items: plan.stripeKeys, emailed: input.sendEmail, ...discountRequest(price.discount) },
         },
       });
       return input.sendEmail
@@ -109,6 +109,98 @@ export async function startSiteSetup(
   }
 }
 
+/** Acaba de pagar el enlace anterior y el webhook aún no ha llegado: otro enlace sería cobrar dos veces. */
+async function hasJustPaid(tenantId: string, deps: BillingDeps): Promise<boolean> {
+  const open = await getTenantDb(tenantId).billingCheckout.findMany({
+    where: { kind: "SITE_SETUP", status: "OPEN", stripeSessionId: { not: null } },
+    select: { stripeSessionId: true },
+  });
+  for (const { stripeSessionId } of open) {
+    const session = await deps.gateway.getCheckoutSession(stripeSessionId as string);
+    if (session.status === "complete") return true;
+  }
+  return false;
+}
+
+/**
+ * BILL-11 · Añade la web sin cobrar el alta: una oferta, o un local que ya la pagó y vuelve (BILL-05).
+ * No hay nada que pagar, así que no pasa por Checkout: cambia la suscripción en el momento, con la
+ * cuota prorrateada. Por eso quien llama pide antes confirmar que el local está de acuerdo.
+ */
+export async function addSiteForFree(
+  input: { tenantId: string; actorUserId: string },
+  deps: BillingDeps,
+): Promise<{ ok: true; emailEventId: string } | { ok: false; code: StartError }> {
+  const { tenantId, actorUserId } = input;
+  const db = getTenantDb(tenantId);
+  const [live, tenant] = await Promise.all([
+    readLive(tenantId),
+    getSystemDb().tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true } }),
+  ]);
+  if (!live) return { ok: false, code: "NO_SUBSCRIPTION" };
+  if (await hasSiteSetupProcessing(tenantId)) return { ok: false, code: "SITE_PAYMENT_PROCESSING" };
+
+  try {
+    const fresh = await deps.gateway.getSubscription(live.stripeSubscriptionId);
+    const now = deps.now();
+    const plan = planAddSite(await planState(tenantId, fresh), now);
+    if (!plan.ok) return plan;
+    if (await hasJustPaid(tenantId, deps)) return { ok: false, code: "SITE_PAYMENT_PROCESSING" };
+    await closeOpenCheckouts(tenantId, deps);
+
+    const updated = await deps.gateway.updateSubscriptionItems(
+      { subscriptionId: fresh.id, current: fresh.items, targetKeys: plan.stripeKeys, prorate: true },
+      `site-free:${fresh.id}:${fresh.items.map((item) => item.stripeItemId).join(",")}`,
+    );
+    const discount = discountRequest({ totalCents: 0, fullCents: fullSetupCents("site_setup") });
+    const emailEventId = await db.$tenantTransaction(async (tx) => {
+      const checkout = await tx.billingCheckout.create({
+        data: {
+          tenantId,
+          kind: "SITE_SETUP",
+          status: "COMPLETED",
+          completedAt: now,
+          request: { modules: ["SITE"], pilot: false, ...discount },
+          createdByUserId: actorUserId,
+        },
+        select: { id: true },
+      });
+      await applySiteAdded(tx, { tenantId, checkoutId: checkout.id, actorUserId, updated, now, discount });
+      return addOutbox(tx, BILLING_SITE_ADDED_EVENT, {
+        tenantId,
+        tenantName: tenant.name,
+        monthlyCents: monthlyCentsFor(billedModules(updated.items)),
+        free: true,
+      } satisfies BillingSiteAddedPayload);
+    });
+    return { ok: true, emailEventId };
+  } catch (error) {
+    reportException(error, { tenantId, tags: { billing: "site-free" } });
+    return { ok: false, code: "STRIPE_ERROR" };
+  }
+}
+
+/** Deja la web como dice la suscripción nueva y lo registra. Una web en cortesía deja paso al cobro (05-pagos §5). */
+async function applySiteAdded(
+  tx: TenantTransaction,
+  input: { tenantId: string; checkoutId: string; actorUserId: string | null; updated: SubscriptionSnapshot; now: Date; discount?: object },
+): Promise<void> {
+  const { tenantId, updated } = input;
+  await tx.tenantModule.updateMany({
+    where: { module: "SITE", status: "ACTIVE", overrideReason: { not: null } },
+    data: { overrideReason: null },
+  });
+  await applySubscriptionSnapshot(tx, tenantId, updated, input.now);
+  await tx.auditLog.create({
+    data: {
+      tenantId,
+      actorUserId: input.actorUserId,
+      action: "billing.site_added",
+      data: { checkoutId: input.checkoutId, items: updated.items.map((item) => item.lookupKey), ...input.discount },
+    },
+  });
+}
+
 export type SiteSetupView =
   | { state: "PROCESSING" }
   | { state: "BLOCKED"; code: Exclude<SiteSetupError, "ALREADY_ACTIVE"> }
@@ -119,7 +211,7 @@ export type SiteSetupView =
       becomesPack: boolean;
       /** Ya tuvo la web: si pagó su alta, no debería pagarla otra vez (BILL-05). */
       hadSite: boolean;
-      link: { url: string; expiresAt: Date } | null;
+      link: SiteSetupLink | null;
     };
 
 /** Qué enseña "Añadir la web" en la ficha, sin llamar a Stripe. null si no hay plan de pago o ya tiene la web. */
@@ -218,16 +310,7 @@ export async function handleSiteSetupPayment(
     if (count === 0) return [];
     if (!updated) return [await alert("SITE_PAID_NOT_ADDED")];
 
-    // Una web en cortesía deja paso al cobro (05-pagos §5).
-    await tx.tenantModule.updateMany({
-      where: { module: "SITE", status: "ACTIVE", overrideReason: { not: null } },
-      data: { overrideReason: null },
-    });
-    await applySubscriptionSnapshot(tx, tenant.id, updated, now);
-    const items = updated.items.map((item) => item.lookupKey);
-    await tx.auditLog.create({
-      data: { tenantId: tenant.id, actorUserId: null, action: "billing.site_added", data: { checkoutId: setup.id, items } },
-    });
+    await applySiteAdded(tx, { tenantId: tenant.id, checkoutId: setup.id, actorUserId: null, updated, now });
     const monthlyCents = monthlyCentsFor(billedModules(updated.items));
     return [
       await addOutbox(tx, BILLING_SITE_ADDED_EVENT, {

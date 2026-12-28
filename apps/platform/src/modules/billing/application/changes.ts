@@ -495,7 +495,7 @@ export interface ModuleOptions {
   nextMonthlyWithVatCents: number;
   nextPeriodStartsAt: Date;
   /** Enlace de pago vigente del alta de la web, si el superadmin lo ha generado, y la cuota que quedaría. */
-  sitePayment: { url: string; expiresAt: Date; monthlyCents: number } | null;
+  sitePayment: { url: string; expiresAt: Date; setupCents: number; monthlyCents: number } | null;
   /** El alta de la web está pagada por domiciliación y falta que la confirme el banco. */
   siteProcessing: boolean;
 }

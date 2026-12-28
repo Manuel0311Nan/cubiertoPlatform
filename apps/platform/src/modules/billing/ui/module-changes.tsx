@@ -4,7 +4,7 @@ import type { ModuleKeyValue } from "@/modules/tenancy/domain/modules";
 import { MODULE_KEYS } from "@/modules/tenancy/domain/modules";
 import { addModuleAction, cancelPlanAction, removeModuleAction, undoRemovalAction } from "../actions";
 import type { ModuleOptions } from "../application/changes";
-import { formatEuros, SITE_SETUP_TOTAL_CENTS } from "../domain/amounts";
+import { formatEuros } from "../domain/amounts";
 import { catalogPrice, MONTHLY_KEY_BY_MODULE } from "../domain/catalog";
 import type { AddPlan, RemovePlan } from "../domain/changes";
 import { SubmitButton } from "@/ui/forms/submit-button";
@@ -89,7 +89,7 @@ export function ModuleChanges({ options }: { options: ModuleOptions }) {
               {option.state === "BY_REQUEST" && options.sitePayment ? (
                 <span className="flex max-w-[34ch] flex-col gap-1">
                   <a href={options.sitePayment.url} className="btn btn-primary min-h-11 px-3.5 text-sm">
-                    {t.sitePay(formatEuros(SITE_SETUP_TOTAL_CENTS))}
+                    {t.sitePay(formatEuros(options.sitePayment.setupCents))}
                   </a>
                   <span className="text-sm text-mute">
                     {t.sitePayHint(formatEuros(options.sitePayment.monthlyCents), options.sitePayment.expiresAt)}

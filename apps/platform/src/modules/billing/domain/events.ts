@@ -38,6 +38,8 @@ export interface BillingSiteAddedPayload {
   tenantName: string;
   /** Cuota mensual sin IVA a precio de catálogo con la web dentro. */
   monthlyCents: number;
+  /** Añadida sin cobrar el alta: el email no habla de ningún pago. */
+  free?: boolean;
 }
 
 export interface BillingPaymentFailedPayload {

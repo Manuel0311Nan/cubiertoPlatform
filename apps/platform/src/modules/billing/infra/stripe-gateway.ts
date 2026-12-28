@@ -1,6 +1,6 @@
 import type Stripe from "stripe";
 import { BillingGatewayError, type BillingGateway } from "../application/gateway";
-import { PORTAL_CONFIGURATION_KEY, VAT_RATE, type LookupKey } from "../domain/catalog";
+import { catalogPrice, PORTAL_CONFIGURATION_KEY, SETUP_LOOKUP_KEYS, VAT_RATE, type LookupKey } from "../domain/catalog";
 import { subscriptionItemChanges } from "../domain/item-changes";
 import type {
   CheckoutSessionSnapshot,
@@ -139,8 +139,21 @@ async function commonSessionParams(
   stripe: Stripe,
   input: { customerId: string; tenantId: string; checkoutId: string; successUrl: string; cancelUrl: string; expiresAt: Date },
   keys: readonly LookupKey[],
+  setupUnitCents: number | null,
 ) {
   const [prices, vat] = await Promise.all([priceIds(stripe, keys), vatRateId(stripe)]);
+  // Alta rebajada (BILL-11): el mismo producto, para que la factura diga lo mismo, con otro importe.
+  const priceOf = (key: LookupKey) =>
+    setupUnitCents !== null && (SETUP_LOOKUP_KEYS as readonly string[]).includes(key)
+      ? {
+          price_data: {
+            currency: "eur",
+            product: catalogPrice(key).productId,
+            unit_amount: setupUnitCents,
+            tax_behavior: "exclusive" as const,
+          },
+        }
+      : { price: prices.get(key) as string };
   return {
     // Sin Managed Payments aunque la cuenta lo tenga activado por defecto: ahí el vendedor y el IVA son
     // de Stripe, y aquí factura Manuel con su propio IVA y el NIF del local (05-pagos §4). Además, Stripe
@@ -149,7 +162,7 @@ async function commonSessionParams(
     integration_identifier: CHECKOUT_INTEGRATION_ID,
     customer: input.customerId,
     locale: "es",
-    line_items: keys.map((key) => ({ price: prices.get(key) as string, quantity: 1, tax_rates: [vat] })),
+    line_items: keys.map((key) => ({ ...priceOf(key), quantity: 1, tax_rates: [vat] })),
     // Filtro sobre los métodos activos en el dashboard: tarjeta y SEPA (05-pagos §4).
     allowed_payment_method_types: ["card", "sepa_debit"],
     billing_address_collection: "required",
@@ -191,7 +204,7 @@ export function createStripeGateway(stripe: Stripe = getStripe()): BillingGatewa
       wrap("crear checkout", async () => {
         const { plan } = input;
         const keys: LookupKey[] = [...plan.monthlyKeys, ...(plan.setupKey ? [plan.setupKey] : [])];
-        const common = await commonSessionParams(stripe, input, keys);
+        const common = await commonSessionParams(stripe, input, keys, plan.setupUnitCents);
         const session = await stripe.checkout.sessions.create(
           {
             ...common,
@@ -209,7 +222,7 @@ export function createStripeGateway(stripe: Stripe = getStripe()): BillingGatewa
 
     createSiteSetupSession: (input, idempotencyKey) =>
       wrap("crear el pago de la web", async () => {
-        const common = await commonSessionParams(stripe, input, ["site_setup"]);
+        const common = await commonSessionParams(stripe, input, ["site_setup"], input.setupUnitCents);
         const session = await stripe.checkout.sessions.create(
           {
             ...common,

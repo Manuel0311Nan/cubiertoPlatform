@@ -4,6 +4,9 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { es } from "@/i18n/es";
 import { SubmitButton } from "@/ui/forms/submit-button";
 import { useUserInvalidAria } from "@/ui/forms/use-user-invalid-aria";
+import { formatEuros } from "@/modules/billing/domain/amounts";
+import { fullSetupCents, SETUP_MODES } from "@/modules/billing/domain/setup-price";
+import { SetupChoice } from "@/modules/billing/ui/setup-choice";
 import { createTenantAction, type CreateTenantFormState } from "../actions";
 import {
   ACTIVATION_REASON_MAX_LENGTH,
@@ -22,12 +25,12 @@ const SLUG_HTML_PATTERN = "[a-z0-9](?:[a-z0-9\\-]*[a-z0-9])?";
 
 const initialState: CreateTenantFormState = {
   status: "idle",
-  values: { name: "", slug: "", ownerEmail: "", modules: [], reason: "", billing: "", billingName: "", billingTaxId: "" },
+  values: { name: "", slug: "", ownerEmail: "", modules: [], reason: "", billing: "", billingName: "", billingTaxId: "", setup: "full", setupEuros: "" },
 };
 
 const BILLING_OPTIONS: { value: BillingMode; label: string; hint: string }[] = [
-  { value: "stripe", label: tb.stripe, hint: tb.stripeHint },
-  { value: "pilot", label: tb.pilot, hint: tb.pilotHint },
+  { value: "stripe", label: tb.stripe, hint: tb.stripeHint(formatEuros(fullSetupCents("pack_setup")), formatEuros(fullSetupCents("site_setup"))) },
+  { value: "pilot", label: tb.pilot, hint: tb.pilotHint(formatEuros(fullSetupCents("pilot_setup"))) },
   { value: "free", label: tb.free, hint: tb.freeHint },
 ];
 
@@ -84,6 +87,7 @@ export function CreateTenantForm({ platformDomain, billingEnabled }: { platformD
     }
   }, [state]);
 
+  const setupError = state.status === "invalid" ? state.setupError : null;
   const slugError = slugServerError ? (t.slugErrors[slugServerError] ?? t.slugErrorDefault) : t.slugErrors.SLUG_INVALID_FORMAT;
 
   const describedBy = (field: CreateTenantField, ...ids: string[]) =>
@@ -252,6 +256,16 @@ export function CreateTenantForm({ platformDomain, billingEnabled }: { platformD
           </p>
         ) : null}
       </fieldset>
+
+      {billing === "stripe" ? (
+        <SetupChoice
+          modes={SETUP_MODES}
+          hint={es.billing.admin.setup.hint}
+          defaultMode={values.setup}
+          defaultEuros={values.setupEuros}
+          error={setupError ? (es.billing.admin.detail.errors[setupError] ?? null) : null}
+        />
+      ) : null}
 
       {billing !== "free" ? (
         <>

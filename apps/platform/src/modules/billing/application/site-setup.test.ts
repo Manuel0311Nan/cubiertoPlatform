@@ -8,13 +8,13 @@ import type { EmailMessage } from "@/modules/notifications/domain/email";
 import { requireTestDatabase, uniqueSuffix } from "@/test/database";
 import type { BillingEvent } from "../domain/events";
 import type { SubscriptionItemSnapshot, SubscriptionSnapshot } from "../domain/snapshots";
-import { setModuleOverride } from "./admin";
+import { getTenantBillingAdmin, setModuleOverride } from "./admin";
 import { cancelPlan, getModuleOptions, scheduleRemoval } from "./changes";
-import { startCheckout } from "./checkout";
+import { findPendingCheckout, payPendingCheckout, startCheckout } from "./checkout";
 import type { BillingDeps } from "./deps";
 import { FakeBillingGateway } from "./fake-gateway";
 import { getBillingBanner } from "./overview";
-import { getSiteSetupView, startSiteSetup } from "./site-setup";
+import { addSiteForFree, getSiteSetupView, startSiteSetup } from "./site-setup";
 import { handleBillingEvent } from "./webhook";
 
 const tenantIds: string[] = [];
@@ -275,7 +275,7 @@ describe("BILL-04 · añadir la web a un local que ya paga", () => {
     expect((await dispatchOutboxEvent(link.emailEventId!, outbox)).status).toBe("SENT");
     expect(sent).toHaveLength(1);
     expect(sent[0]!.text).toContain(link.url);
-    expect(sent[0]!.text).toMatch(/499,00\s€/);
+    expect(sent[0]!.text).toMatch(/299,00\s€/);
   });
 
   test("aislamiento: el enlace del tenant A no aparece en el tenant B", async () => {
@@ -284,5 +284,55 @@ describe("BILL-04 · añadir la web a un local que ya paga", () => {
     await siteLink(a.tenantId);
     expect(await getSiteSetupView(b.tenantId, clock)).toMatchObject({ state: "AVAILABLE", link: null });
     expect((await getModuleOptions(b.tenantId, clock))?.sitePayment).toBeNull();
+  });
+});
+
+describe("BILL-11 · descuento en el alta", () => {
+  test("BILL-11: el enlace rebajado de la web cobra 199 € y el descuento queda en la ficha al pagarse", async () => {
+    const { tenantId } = await paidTenant(["MENU"], ["menu_monthly"]);
+    const result = await startSiteSetup({ tenantId, actorUserId: actorId, sendEmail: false, setupCents: 19900 }, deps());
+    if (!result.ok) throw new Error(result.code);
+    const session = [...gateway.sessions.values()].find((s) => s.url === result.url)!;
+    expect(session.input).toMatchObject({ setupUnitCents: 16446 });
+    expect(await getSiteSetupView(tenantId, clock)).toMatchObject({ link: { setupCents: 19900 } });
+    expect((await getTenantBillingAdmin(tenantId, clock))?.setupDiscount).toBeNull();
+    gateway.completePayment(session.id);
+    await sessionEvent("completed", session);
+    expect((await getTenantBillingAdmin(tenantId, clock))?.setupDiscount).toEqual({ totalCents: 19900, fullCents: 29900, at: clock });
+    const audit = await getTenantDb(tenantId).auditLog.findFirstOrThrow({ where: { action: "billing.site_setup_created" } });
+    expect(audit).toMatchObject({ actorUserId: actorId, data: { setupCents: 19900, setupFullCents: 29900 } });
+  });
+
+  test("BILL-11: sin cobrar el alta, la web entra ya, anula el enlace que hubiera y no se repite", async () => {
+    const { tenantId, subscriptionId } = await paidTenant(["MENU", "RESERVATIONS"], ["menu_monthly", "reservations_monthly"]);
+    const link = await siteLink(tenantId);
+    const result = await addSiteForFree({ tenantId, actorUserId: actorId }, deps());
+    if (!result.ok) throw new Error(result.code);
+    expect(gateway.expired).toEqual([link.session.id]);
+    expect(stripeKeys(subscriptionId)).toEqual(["pack_monthly"]);
+    expect(await moduleStatus(tenantId)).toEqual({ SITE: "ACTIVE", MENU: "ACTIVE", RESERVATIONS: "ACTIVE" });
+    expect((await getTenantBillingAdmin(tenantId, clock))?.setupDiscount).toMatchObject({ totalCents: 0, fullCents: 29900 });
+    const sent: EmailMessage[] = [];
+    await dispatchOutboxEvent(result.emailEventId, { ...defaultOutboxDeps(), email: { send: async (m) => void sent.push(m) } });
+    expect(sent[0]!.text).toContain("sin coste de alta");
+    expect(sent[0]!.text).not.toContain("pago");
+    expect(await addSiteForFree({ tenantId, actorUserId: actorId }, deps())).toEqual({ ok: false, code: "ALREADY_ACTIVE" });
+  });
+
+  test("BILL-11: no se añade gratis si el enlace anterior ya está pagado", async () => {
+    const { tenantId } = await paidTenant(["MENU"], ["menu_monthly"]);
+    const { session } = await siteLink(tenantId);
+    gateway.completePayment(session.id);
+    expect(await addSiteForFree({ tenantId, actorUserId: actorId }, deps())).toEqual({ ok: false, code: "SITE_PAYMENT_PROCESSING" });
+  });
+
+  test("BILL-11: en un alta nueva, el enlace regenerado conserva el descuento", async () => {
+    const { tenantId } = await paidTenant(["MENU"], ["menu_monthly"], { status: "canceled" });
+    const request = { modules: ["SITE", "MENU", "RESERVATIONS"] as ModuleKeyValue[], pilot: false, setupCents: 19900 };
+    expect((await startCheckout({ tenantId, request, actorUserId: actorId }, deps())).ok).toBe(true);
+    clock = new Date(clock.getTime() + 2 * DAY);
+    expect((await payPendingCheckout(tenantId, null, deps())).ok).toBe(true);
+    expect((await findPendingCheckout(tenantId, clock))?.request).toMatchObject({ setupCents: 19900, setupFullCents: 29900 });
+    expect([...gateway.sessions.values()].at(-1)!.input).toMatchObject({ plan: { setupUnitCents: 16446, trialDays: 30 } });
   });
 });

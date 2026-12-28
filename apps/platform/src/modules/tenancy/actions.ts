@@ -5,10 +5,11 @@ import { redirect } from "next/navigation";
 import { requireSuperadmin } from "@/modules/identity/session";
 import { startCheckout } from "@/modules/billing/application/checkout";
 import { defaultBillingDeps } from "@/modules/billing/application/deps";
+import { parseSetupChoice } from "@/modules/billing/domain/setup-price";
 import { attachPaymentLinkToInvitation } from "@/modules/notifications/application/billing-links";
 import { dispatchOutboxEvent } from "@/modules/notifications/application/outbox";
 import { createTenant } from "./application/create-tenant";
-import { createTenantSchema, invalidFields, slugErrorCode, type CreateTenantField } from "./domain/create-tenant";
+import { createTenantSchema, invalidFields, setupErrorCode, slugErrorCode, type CreateTenantField } from "./domain/create-tenant";
 
 export interface CreateTenantFormValues {
   name: string;
@@ -19,11 +20,13 @@ export interface CreateTenantFormValues {
   billing: string;
   billingName: string;
   billingTaxId: string;
+  setup: string;
+  setupEuros: string;
 }
 
 export type CreateTenantFormState =
   | { status: "idle"; values: CreateTenantFormValues }
-  | { status: "invalid"; values: CreateTenantFormValues; fields: CreateTenantField[]; slugError: string | null };
+  | { status: "invalid"; values: CreateTenantFormValues; fields: CreateTenantField[]; slugError: string | null; setupError?: string | null };
 
 function valuesFrom(formData: FormData): CreateTenantFormValues {
   return {
@@ -35,6 +38,8 @@ function valuesFrom(formData: FormData): CreateTenantFormValues {
     billing: String(formData.get("billing") ?? "free"),
     billingName: String(formData.get("billingName") ?? ""),
     billingTaxId: String(formData.get("billingTaxId") ?? ""),
+    setup: String(formData.get("setup") ?? "full"),
+    setupEuros: String(formData.get("setupEuros") ?? ""),
   };
 }
 
@@ -45,7 +50,8 @@ export async function createTenantAction(_previous: CreateTenantFormState, formD
 
   const parsed = createTenantSchema.safeParse(values);
   if (!parsed.success) {
-    return { status: "invalid", values, fields: invalidFields(parsed.error), slugError: slugErrorCode(parsed.error) };
+    const { error } = parsed;
+    return { status: "invalid", values, fields: invalidFields(error), slugError: slugErrorCode(error), setupError: setupErrorCode(error) };
   }
 
   const result = await createTenant(parsed.data, session.user.id);
@@ -57,11 +63,12 @@ export async function createTenantAction(_previous: CreateTenantFormState, formD
     redirect(`/admin?alta=${encodeURIComponent(result.slug)}`);
   }
 
+  const setup = parseSetupChoice(parsed.data.setup, parsed.data.setupEuros);
   // BILL-03: el enlace de pago (Stripe, fuera de la transacción) va en el email de invitación.
   const checkout = await startCheckout(
     {
       tenantId: result.tenantId,
-      request: { modules: parsed.data.modules, pilot: parsed.data.billing === "pilot" },
+      request: { modules: parsed.data.modules, pilot: parsed.data.billing === "pilot", setupCents: setup.ok ? setup.cents : undefined },
       details: { name: parsed.data.billingName, taxId: parsed.data.billingTaxId },
       actorUserId: session.user.id,
     },

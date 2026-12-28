@@ -47,11 +47,11 @@ export const CATALOG_PRICES: readonly CatalogPrice[] = [
   { lookupKey: "reservations_monthly", productId: "cubierto_reservations", unitAmountCents: 4400, interval: "month" },
   { lookupKey: "site_monthly", productId: "cubierto_site", unitAmountCents: 3900, interval: "month" },
   { lookupKey: "pack_monthly", productId: "cubierto_pack", unitAmountCents: 7900, interval: "month" },
-  // 499 € IVA incluido = 412,40 € + 86,60 € de IVA (05-pagos §3).
-  { lookupKey: "site_setup", productId: "cubierto_site_setup", unitAmountCents: 41240, interval: null },
-  { lookupKey: "pack_setup", productId: "cubierto_pack_setup", unitAmountCents: 41240, interval: null },
-  // 250 € IVA incluido = 206,61 € + 43,39 € de IVA.
-  { lookupKey: "pilot_setup", productId: "cubierto_pilot_setup", unitAmountCents: 20661, interval: null },
+  // 299 € IVA incluido = 247,11 € + 51,89 € de IVA (05-pagos §3).
+  { lookupKey: "site_setup", productId: "cubierto_site_setup", unitAmountCents: 24711, interval: null },
+  { lookupKey: "pack_setup", productId: "cubierto_pack_setup", unitAmountCents: 24711, interval: null },
+  // 149 € IVA incluido = 123,14 € + 25,86 € de IVA. Para 199 €: 16446 (164,46 € + 34,54 €).
+  { lookupKey: "pilot_setup", productId: "cubierto_pilot_setup", unitAmountCents: 12314, interval: null },
 ];
 
 /** Tipo de impuesto único del MVP (05-pagos §4): IVA 21 % exclusivo, península y Baleares. */

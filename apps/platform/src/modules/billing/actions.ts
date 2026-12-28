@@ -12,7 +12,8 @@ import { setModuleOverride } from "./application/admin";
 import { addModule, cancelPlan, resumePlan, scheduleRemoval, undoRemoval, type ChangeResult } from "./application/changes";
 import { openCustomerPortal, payPendingCheckout, startCheckout } from "./application/checkout";
 import { defaultBillingDeps } from "./application/deps";
-import { startSiteSetup } from "./application/site-setup";
+import { addSiteForFree, startSiteSetup } from "./application/site-setup";
+import { parseSetupChoice, SETUP_MODES } from "./domain/setup-price";
 
 /**
  * Server Actions de cobros. Finas: validan con Zod y llaman a `application/`.
@@ -95,10 +96,14 @@ export async function resumePlanAction(): Promise<void> {
 
 const tenantIdSchema = z.string().trim().min(1).max(64);
 
+/** BILL-11: alta normal, rebajada o gratis. */
+const setupChoiceFields = { setup: z.enum(SETUP_MODES).optional(), setupEuros: z.string().max(10).optional() };
+
 const adminCheckoutSchema = z.object({
   tenantId: tenantIdSchema,
   modules: z.array(z.enum(MODULE_KEYS)),
   pilot: z.literal("on").optional(),
+  ...setupChoiceFields,
 });
 
 function adminPath(tenantId: string, params: string): string {
@@ -112,11 +117,15 @@ export async function adminStartCheckoutAction(formData: FormData): Promise<void
     tenantId: formData.get("tenantId"),
     modules: formData.getAll("modules"),
     pilot: formData.get("pilot") ?? undefined,
+    setup: formData.get("setup") ?? undefined,
+    setupEuros: formData.get("setupEuros") ?? undefined,
   });
   if (!parsed.success) redirect("/admin");
   const { tenantId, modules, pilot } = parsed.data;
+  const setup = parseSetupChoice(parsed.data.setup, parsed.data.setupEuros);
+  if (!setup.ok) redirect(adminPath(tenantId, "error=SETUP_INVALID"));
   const result = await startCheckout(
-    { tenantId, request: { modules, pilot: pilot === "on" }, actorUserId: session.user.id },
+    { tenantId, request: { modules, pilot: pilot === "on", setupCents: setup.cents }, actorUserId: session.user.id },
     await defaultBillingDeps(),
   );
   redirect(adminPath(tenantId, result.ok ? "pago=listo" : `error=${result.code}`));
@@ -131,20 +140,43 @@ export async function adminRenewCheckoutAction(formData: FormData): Promise<void
   redirect(adminPath(parsed.data, result.ok ? "pago=listo" : `error=${result.code}`));
 }
 
-const siteSetupSchema = z.object({ tenantId: tenantIdSchema, email: z.literal("on").optional() });
+const siteSetupSchema = z.object({ tenantId: tenantIdSchema, email: z.literal("on").optional(), ...setupChoiceFields });
 
 /** BILL-04 (superadmin): enlace de pago del alta de la web para un local que ya paga otros módulos. */
 export async function adminStartSiteSetupAction(formData: FormData): Promise<void> {
   const session = await requireSuperadmin();
-  const parsed = siteSetupSchema.safeParse({ tenantId: formData.get("tenantId"), email: formData.get("email") ?? undefined });
+  const parsed = siteSetupSchema.safeParse({
+    tenantId: formData.get("tenantId"),
+    email: formData.get("email") ?? undefined,
+    setup: formData.get("setup") ?? undefined,
+    setupEuros: formData.get("setupEuros") ?? undefined,
+  });
   if (!parsed.success) redirect("/admin");
   const { tenantId, email } = parsed.data;
-  const result = await startSiteSetup({ tenantId, actorUserId: session.user.id, sendEmail: email === "on" }, await defaultBillingDeps());
+  const setup = parseSetupChoice(parsed.data.setup, parsed.data.setupEuros);
+  if (!setup.ok) redirect(adminPath(tenantId, "error=SETUP_INVALID"));
+  const result = await startSiteSetup(
+    { tenantId, actorUserId: session.user.id, sendEmail: email === "on", setupCents: setup.cents },
+    await defaultBillingDeps(),
+  );
   if (!result.ok) redirect(adminPath(tenantId, `error=${result.code}`));
   const { emailEventId } = result;
   // El email sale después de responder (PLT-08); si falla, lo recoge el barrido.
   if (emailEventId) after(() => dispatchOutboxEvent(emailEventId));
   redirect(adminPath(tenantId, `pago=${emailEventId ? "web-enviado" : "web"}`));
+}
+
+/** BILL-11 (superadmin): añade la web sin cobrar el alta, con el local ya de acuerdo en la cuota nueva. */
+export async function adminAddSiteForFreeAction(formData: FormData): Promise<void> {
+  const session = await requireSuperadmin();
+  const parsed = tenantIdSchema.safeParse(formData.get("tenantId"));
+  if (!parsed.success) redirect("/admin");
+  const tenantId = parsed.data;
+  if (formData.get("agreed") !== "on") redirect(adminPath(tenantId, "error=SITE_FREE_CONFIRM"));
+  const result = await addSiteForFree({ tenantId, actorUserId: session.user.id }, await defaultBillingDeps());
+  if (!result.ok) redirect(adminPath(tenantId, `error=${result.code}`));
+  after(() => dispatchOutboxEvent(result.emailEventId));
+  redirect(adminPath(tenantId, "pago=web-gratis"));
 }
 
 const overrideSchema = z.object({

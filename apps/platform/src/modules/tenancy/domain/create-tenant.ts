@@ -2,6 +2,8 @@ import { z } from "zod";
 import { signInEmailSchema } from "@/modules/identity/domain/sign-in";
 import { slugSchema } from "./slug";
 
+import { buildCheckoutPlan } from "@/modules/billing/domain/plan";
+import { parseSetupChoice, SETUP_MODES } from "@/modules/billing/domain/setup-price";
 import { isValidSpanishTaxId, normalizeTaxId } from "@/modules/billing/domain/tax-id";
 import { MODULE_KEYS } from "./modules";
 
@@ -10,11 +12,11 @@ export { MODULE_KEYS, type ModuleKeyValue } from "./modules";
 export const TENANT_NAME_MAX_LENGTH = 80;
 export const ACTIVATION_REASON_MAX_LENGTH = 200;
 
-export type CreateTenantField = "name" | "slug" | "ownerEmail" | "modules" | "reason" | "billing" | "billingTaxId";
+export type CreateTenantField = "name" | "slug" | "ownerEmail" | "modules" | "reason" | "billing" | "billingTaxId" | "setup";
 
 /**
  * BILL-03: cómo se activan los módulos. `free` = sin pago, con motivo (cortesía, PLT-09);
- * `stripe` = enlace de pago en la invitación; `pilot` = pack del piloto (250 € y cupón, BILL-11).
+ * `stripe` = enlace de pago en la invitación; `pilot` = pack del piloto (149 € y cupón, BILL-11).
  */
 export const BILLING_MODES = ["free", "stripe", "pilot"] as const;
 export type BillingMode = (typeof BILLING_MODES)[number];
@@ -44,6 +46,9 @@ export const createTenantSchema = z
       .max(ACTIVATION_REASON_MAX_LENGTH)
       .transform((value) => (value === "" ? null : value)),
     billing: z.enum(BILLING_MODES).default("free"),
+    /** BILL-11: alta normal, rebajada (euros con IVA) o gratis. Solo cuenta con pago y si lleva la web. */
+    setup: z.enum(SETUP_MODES).default("full"),
+    setupEuros: optionalText(10),
     billingName: optionalText(TENANT_NAME_MAX_LENGTH * 2),
     billingTaxId: optionalText(20).transform((value) => (value ? normalizeTaxId(value) : null)),
   })
@@ -58,6 +63,13 @@ export const createTenantSchema = z
     if (value.modules.length === 0) ctx.addIssue({ code: "custom", path: ["modules"], message: "MODULES_REQUIRED" });
     if (value.billing === "pilot" && value.modules.length !== MODULE_KEYS.length) {
       ctx.addIssue({ code: "custom", path: ["billing"], message: "PILOT_NEEDS_PACK" });
+    }
+    const setup = parseSetupChoice(value.setup, value.setupEuros);
+    const plan = setup.ok
+      ? buildCheckoutPlan({ modules: value.modules, pilot: value.billing === "pilot", setupCents: setup.cents })
+      : ({ ok: false, code: "SETUP_INVALID" } as const);
+    if (!plan.ok && plan.code !== "MODULES_REQUIRED" && plan.code !== "PILOT_NEEDS_PACK") {
+      ctx.addIssue({ code: "custom", path: ["setup"], message: plan.code });
     }
     if (value.billingTaxId && !isValidSpanishTaxId(value.billingTaxId)) {
       ctx.addIssue({ code: "custom", path: ["billingTaxId"], message: "TAX_ID_INVALID" });
@@ -78,12 +90,19 @@ export function invalidFields(error: z.ZodError): CreateTenantField[] {
       field === "modules" ||
       field === "reason" ||
       field === "billing" ||
-      field === "billingTaxId"
+      field === "billingTaxId" ||
+      field === "setup"
     ) {
       fields.add(field);
     }
   }
   return [...fields];
+}
+
+/** Por qué no vale el descuento del alta (BILL-11), si es eso lo que falla. */
+export function setupErrorCode(error: z.ZodError): string | null {
+  const issue = error.issues.find((i) => i.path[0] === "setup");
+  return issue ? (issue.code === "custom" ? issue.message : "SETUP_INVALID") : null;
 }
 
 /** Código del error del slug (SLUG_RESERVED, SLUG_TOO_SHORT…) si lo hay. */

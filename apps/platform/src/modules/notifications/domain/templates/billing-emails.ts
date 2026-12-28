@@ -22,8 +22,8 @@ export function billingSiteSetupLinkEmail(input: { to: string; tenantName: strin
   return message(input.to, s.subject(input.tenantName), s.title, s.body(input.tenantName, input.setup), s.cta, input.url, t.footer);
 }
 
-export function billingSiteAddedEmail(input: { to: string; tenantName: string; fee: string; url: string }): EmailMessage {
-  const s = t.siteAdded;
+export function billingSiteAddedEmail(input: { to: string; tenantName: string; fee: string; free: boolean; url: string }): EmailMessage {
+  const s = input.free ? t.siteAddedFree : t.siteAdded;
   return message(input.to, s.subject(input.tenantName), s.title, s.body(input.tenantName, input.fee), s.cta, input.url, t.footer);
 }
 

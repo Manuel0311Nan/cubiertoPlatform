@@ -35,7 +35,16 @@ export interface BillingGateway {
    * factura. No toca la suscripción: la web se suma al confirmarse el pago.
    */
   createSiteSetupSession(
-    input: { customerId: string; tenantId: string; checkoutId: string; successUrl: string; cancelUrl: string; expiresAt: Date },
+    input: {
+      customerId: string;
+      tenantId: string;
+      checkoutId: string;
+      /** Importe sin IVA si el alta está rebajada (BILL-11); null = el del catálogo. */
+      setupUnitCents: number | null;
+      successUrl: string;
+      cancelUrl: string;
+      expiresAt: Date;
+    },
     idempotencyKey: string,
   ): Promise<{ id: string; url: string; expiresAt: Date }>;
   expireCheckoutSession(id: string): Promise<void>;

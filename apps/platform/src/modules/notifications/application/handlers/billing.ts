@@ -6,7 +6,8 @@ import {
   BILLING_SITE_SETUP_LINK_EVENT,
   BILLING_WELCOME_EVENT,
 } from "@/modules/billing/domain/events";
-import { formatEuros, SITE_SETUP_TOTAL_CENTS } from "@/modules/billing/domain/amounts";
+import { siteSetupCents } from "@/modules/billing/application/checkout";
+import { formatEuros } from "@/modules/billing/domain/amounts";
 import {
   billingAdminAlertEmail,
   billingPaymentFailedEmail,
@@ -65,12 +66,12 @@ const siteSetupLinkHandler: OutboxHandler = {
     const tenantName = requireString(payload, "tenantName");
     const checkout = await getTenantDb(tenantId).billingCheckout.findFirst({
       where: { id: requireString(payload, "checkoutId"), status: "OPEN", expiresAt: { gt: new Date() } },
-      select: { url: true },
+      select: { url: true, request: true },
     });
     const url = checkout?.url;
     // Pagado, caducado o sustituido por otro entre medias: no se manda un enlace que ya no vale.
     if (!url) throw new NonRetryableError("El enlace de pago de la web ya no vale");
-    const setup = formatEuros(SITE_SETUP_TOTAL_CENTS);
+    const setup = formatEuros(siteSetupCents(checkout.request));
     await sendToAll(await ownerEmails(tenantId), (to) => billingSiteSetupLinkEmail({ to, tenantName, setup, url }), context);
   },
 };
@@ -82,7 +83,7 @@ const siteAddedHandler: OutboxHandler = {
     if (typeof payload.monthlyCents !== "number") throw new NonRetryableError("Falta la cuota");
     const fee = formatEuros(payload.monthlyCents);
     const url = appLink("/panel/ajustes/plan");
-    await sendToAll(await ownerEmails(tenantId), (to) => billingSiteAddedEmail({ to, tenantName, fee, url }), context);
+    await sendToAll(await ownerEmails(tenantId), (to) => billingSiteAddedEmail({ to, tenantName, fee, free: payload.free === true, url }), context);
   },
 };
 
